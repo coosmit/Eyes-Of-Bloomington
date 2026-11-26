@@ -2,6 +2,7 @@ html {
   min-width: 320px;
   background: #f7f7f1;
   scroll-behavior: smooth;
+  overflow-x: hidden;
 }
 
 body {

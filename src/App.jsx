@@ -1,13 +1,22 @@
-import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import './App.css';
+import CommunityArchivePage from './community/CommunityArchivePage';
+import { discoverJourneys, WEB_MAP_ITEM_ID } from './community/journeys';
 
-const ArcGISCommunityMap = lazy(() => import('./community/ArcGISCommunityMap'));
+const ActivityJourneyArchive = lazy(() => import('./community/ActivityJourneyArchive'));
+const StoryPage = lazy(() => import('./community/StoryPage'));
+const TimestampCalibrationPage = import.meta.env.DEV
+  ? lazy(() => import('./community/TimestampCalibrationPage'))
+  : null;
 
 const activities = [
   { id: 'walking', label: 'Walking', icon: '↗', number: '01', color: '#4E5894' },
   { id: 'running', label: 'Running', icon: '↗', number: '02', color: '#E76D6F' },
   { id: 'cycling', label: 'Biking', icon: '↗', number: '03', color: '#F0D95E' },
 ];
+
+const splitFlapActivities = ['walking', 'running', 'cycling'];
+const journeyFlapCount = 22;
 
 const activityCopy = {
   walking: {
@@ -21,15 +30,7 @@ const activityCopy = {
     activityLength: '3.84 miles',
     movingTime: '1:32:12',
     storyImage: 'photo-1472396961693-142e6e269027',
-    videoUrl: '/Videos/Tracy%20Walk%20Journey.mp4',
-    storyTime: 32,
     archiveTitle: 'Footnotes',
-    archives: [
-      ['A little more lake, a little less hurry', 'Maya Chen', 'Lake Monroe · 3.1 mi', 'photo-1470252649378-9c29740c9fa8', 'Apr 18'],
-      ['My neighborhood, before the world wakes up', 'James W.', 'Prospect Hill · 1.8 mi', 'photo-1441974231531-c6227db76b6e', 'Apr 14'],
-      ['The quiet side of campus', 'Olivia Rios', 'IU Campus · 2.2 mi', 'photo-1500534623283-312aade485b7', 'Apr 09'],
-      ['A trail worth getting rained on for', 'Theo Martin', 'Griffy Lake · 4.5 mi', 'photo-1448375240586-882707db888b', 'Apr 02'],
-    ],
   },
   cycling: {
     eyebrow: 'TAKE THE SCENIC ROUTE',
@@ -42,14 +43,7 @@ const activityCopy = {
     activityLength: '7.54 miles',
     movingTime: '35:18',
     storyImage: 'photo-1517649763962-0c623066013b',
-    storyTime: 28,
     archiveTitle: 'Spoke & word',
-    archives: [
-      ['Gravel, golden hour, no destination', 'Riley Foster', 'Wapehani · 12.4 mi', 'photo-1511994298241-608e28f14fde', 'Apr 20'],
-      ['Coffee by way of the creek', 'Priya Shah', 'B-Line Trail · 6.2 mi', 'photo-1541625602330-2277a4c46182', 'Apr 16'],
-      ['The back roads to Beanblossom', 'Ethan Cole', 'West Bloomington · 15 mi', 'photo-1485965120184-e220f721d03e', 'Apr 08'],
-      ['One more loop around the lake', 'Morgan Lee', 'Lake Monroe · 10.1 mi', 'photo-1507035895480-2b3156c31fc8', 'Apr 01'],
-    ],
   },
   running: {
     eyebrow: 'FIND YOUR PACE',
@@ -62,117 +56,14 @@ const activityCopy = {
     activityLength: '2.33 miles',
     movingTime: '26:49',
     storyImage: 'photo-1552674605-db6ffd4facb5',
-    storyTime: 35,
     archiveTitle: 'The running log',
-    archives: [
-      ['A loop for clearing your head', 'Jamie Park', 'Griffy Lake · 3.8 mi', 'photo-1552674605-db6ffd4facb5', 'Apr 19'],
-      ['Campus, before the crowds', 'Chris Nguyen', 'IU Campus · 2.5 mi', 'photo-1502904550040-7534597429ae', 'Apr 12'],
-      ['My first 10K (and definitely not last)', 'Devin Brooks', 'B-Line Trail · 6.2 mi', 'photo-1461896836934-ffe607ba8211', 'Apr 06'],
-      ['Hill repeats with a view', 'Alex Morgan', 'Leonard Springs · 4.1 mi', 'photo-1464822759023-fed622ff2c3b', 'Mar 29'],
-    ],
   },
 };
 
-const archiveDisplayMessages = [
-  'NEW JOURNEY / WALKING',
-  'MEMORY ADDED / DOWNTOWN',
-  'NEW JOURNEY / CYCLING',
-  'PERSPECTIVE OVERLAP / KIRKWOOD',
-  'NEW JOURNEY / RUNNING',
-  'MEMORY ADDED / CAMPUS',
-];
-
-const communityArchiveEntries = [
-  { id: 'walking', title: "Tracy's Past", person: 'Tracy', distance: 3.84, location: 'Tracy’s walk', image: '/Photos/Tracy%20Walk/IMG_0463.JPG', description: 'A quiet Bloomington walk through familiar streets.' },
-  { id: 'walking', title: 'Lake Monroe Morning', person: 'Maya Chen', distance: 3.1, location: 'Lake Monroe', image: 'https://images.unsplash.com/photo-1470252649378-9c29740c9fa8?auto=format&fit=crop&w=700&q=85', description: 'A little more lake, a little less hurry.' },
-  { id: 'running', title: "Runner's Circle", person: 'Oliver', distance: 2.33, location: 'Runner’s route', image: 'https://images.unsplash.com/photo-1552674605-db6ffd4facb5?auto=format&fit=crop&w=700&q=85', description: 'Easy miles that turn into something else.' },
-  { id: 'running', title: 'Hill repeats with a view', person: 'Alex Morgan', distance: 4.1, location: 'Leonard Springs', image: 'https://images.unsplash.com/photo-1464822759023-fed622ff2c3b?auto=format&fit=crop&w=700&q=85', description: 'A hilly loop with a long view.' },
-  { id: 'cycling', title: 'My Beautiful Commute', person: 'Don', distance: 7.54, location: 'My Beautiful Commute', image: 'https://images.unsplash.com/photo-1517649763962-0c623066013b?auto=format&fit=crop&w=700&q=85', description: 'A familiar road and the good kind of tired.' },
-  { id: 'cycling', title: 'Coffee by way of the creek', person: 'Priya Shah', distance: 6.2, location: 'B-Line Trail', image: 'https://images.unsplash.com/photo-1541625602330-2277a4c46182?auto=format&fit=crop&w=700&q=85', description: 'Coffee, creek, and a quiet trail.' },
-];
-
 const activityHistoryKey = 'eyes-of-bloomington:activity-history';
-
-const walkerPhotoNames = [
-  'IMG_0463.JPG', 'IMG_0464.JPG', 'IMG_0465.JPG', 'IMG_0466.JPG',
-  'IMG_0467.JPG', 'IMG_0468.JPG', 'IMG_0469.JPG', 'IMG_0470.JPG',
-  'IMG_0472.JPG', 'IMG_0473.JPG', 'IMG_0474.JPG', 'IMG_0475.JPG',
-  'IMG_0477.JPG', 'IMG_0478.JPG', 'IMG_0479.JPG', 'IMG_0480.jpg',
-  'IMG_0481.jpg', 'IMG_0483.JPG', 'IMG_0484.JPG', 'IMG_0485.JPG',
-  'IMG_0486.JPG', 'IMG_0487.JPG', 'IMG_0488.JPG', 'IMG_0489.JPG',
-  'IMG_0490.JPG', 'IMG_0491.JPG', 'IMG_0495.JPG', 'IMG_0496.JPG',
-  'IMG_0497.JPG', 'IMG_0498.JPG', 'IMG_0499.JPG', 'IMG_0500.JPG',
-  'IMG_0501.JPG', 'IMG_0502.JPG', 'IMG_0503.JPG', 'IMG_0504.JPG',
-];
-
-const walkingCaptureSeconds = {
-  'IMG_0463.JPG': 0,
-  'IMG_0464.JPG': 10,
-  'IMG_0465.JPG': 278,
-  'IMG_0466.JPG': 578,
-  'IMG_0467.JPG': 676,
-  'IMG_0468.JPG': 966,
-  'IMG_0469.JPG': 1045,
-  'IMG_0470.JPG': 1105,
-  'IMG_0472.JPG': 1178,
-  'IMG_0473.JPG': 1400,
-  'IMG_0474.JPG': 1516,
-  'IMG_0475.JPG': 1750,
-  'IMG_0477.JPG': 1994,
-  'IMG_0478.JPG': 2103,
-  'IMG_0479.JPG': 2151,
-  'IMG_0483.JPG': 2256,
-  'IMG_0484.JPG': 2331,
-  'IMG_0485.JPG': 2615,
-  'IMG_0486.JPG': 2813,
-  'IMG_0487.JPG': 2876,
-  'IMG_0488.JPG': 2920,
-  'IMG_0489.JPG': 3029,
-  'IMG_0490.JPG': 3210,
-  'IMG_0491.JPG': 3259,
-  'IMG_0495.JPG': 3706,
-  'IMG_0496.JPG': 3894,
-  'IMG_0497.JPG': 3900,
-  'IMG_0498.JPG': 4126,
-  'IMG_0499.JPG': 4288,
-  'IMG_0500.JPG': 4359,
-  'IMG_0501.JPG': 4415,
-  'IMG_0502.JPG': 4533,
-  'IMG_0503.JPG': 4703,
-  'IMG_0504.JPG': 4778,
-};
-const walkingCaptureMinimum = 0;
-const walkingCaptureMaximum = 4778;
-const walkingVideoDuration = 421.803;
-
-const moments = walkerPhotoNames.map((filename, index) => {
-  const fallbackRatio = index / (walkerPhotoNames.length - 1);
-  const captureSeconds = walkingCaptureSeconds[filename];
-  const atRatio = captureSeconds == null
-    ? fallbackRatio
-    : (captureSeconds - walkingCaptureMinimum) / (walkingCaptureMaximum - walkingCaptureMinimum);
-  const photoNumber = String(index + 1).padStart(2, '0');
-  return {
-    at: atRatio,
-    atRatio,
-    time: '0:00',
-    title: `Tracy's walk · Photo ${photoNumber}`,
-    detail: `Walker photograph ${filename}`,
-    description: 'A moment from Tracy’s Bloomington walking journey.',
-    image: `/Photos/Tracy%20Walk/${encodeURIComponent(filename)}`,
-  };
-});
 
 function photo(id, width = 900) {
   return `https://images.unsplash.com/${id}?auto=format&fit=crop&w=${width}&q=85`;
-}
-
-function formatVideoTime(seconds) {
-  if (!Number.isFinite(seconds) || seconds < 0) return '0:00';
-  const totalSeconds = Math.floor(seconds);
-  const minutes = Math.floor(totalSeconds / 60);
-  const remainingSeconds = String(totalSeconds % 60).padStart(2, '0');
-  return `${minutes}:${remainingSeconds}`;
 }
 
 function readActivityHistory() {
@@ -238,8 +129,11 @@ function App() {
     }
   }, [activityHistory]);
 
+  if (route === '/internal/timestamp-calibration' && TimestampCalibrationPage) {
+    return <Suspense fallback={<p>Loading calibration tool…</p>}><TimestampCalibrationPage /></Suspense>;
+  }
   if (parts[0] === 'community') {
-    return <CommunityArchivePage navigate={navigate} />;
+    return <CommunityArchivePage navigate={navigate} view={parts[1] === 'explorer' ? 'explorer' : parts[1] === 'journey' ? 'detail' : 'archive'} journeyId={parts[2] || null} Brand={Brand} activities={activities} activityName={activityName} />;
   }
   if (parts[0] === 'your-activity') {
     return (
@@ -251,7 +145,7 @@ function App() {
     );
   }
   if (parts[1] === 'story' && activity) {
-    return <StoryPage key={parts[0]} id={parts[0]} activity={activity} onBack={() => navigate(`/${parts[0]}`)} />;
+    return <Suspense fallback={<p>Loading journey…</p>}><StoryPage key={parts[0]} id={parts[0]} activity={activity} activities={activities} Brand={Brand} onBack={() => navigate(`/${parts[0]}`)} /></Suspense>;
   }
   if (activity) {
     return <ActivityPage id={parts[0]} activity={activity} navigate={navigate} />;
@@ -325,66 +219,162 @@ function createRandomRoutes() {
 }
 
 function SplitFlapArchive({ navigate }) {
-  const [messageIndex, setMessageIndex] = useState(0);
+  const [journeys, setJourneys] = useState([]);
+  const [status, setStatus] = useState('loading');
+  const [rows, setRows] = useState([]);
   const [paused, setPaused] = useState(false);
-  const [flipKey, setFlipKey] = useState(0);
+  const rowsRef = useRef(rows);
+  rowsRef.current = rows;
+  const contributorFlapCount = Math.max(
+    12,
+    ...journeys.map(({ person }) => person.toUpperCase().length + 2),
+  );
+  const titleFlapCount = Math.max(
+    journeyFlapCount,
+    ...journeys.map(({ title }) => title.toUpperCase().length),
+  );
 
   useEffect(() => {
-    if (paused) return undefined;
-    const interval = window.setInterval(() => {
-      setMessageIndex((current) => (current + 1) % archiveDisplayMessages.length);
-      setFlipKey((current) => current + 1);
-    }, 8000);
-    return () => window.clearInterval(interval);
-  }, [paused]);
+    let cancelled = false;
+    const loadJourneys = async () => {
+      try {
+        const { default: WebMap } = await import('@arcgis/core/WebMap');
+        if (cancelled) return;
+        const map = new WebMap({ portalItem: { id: WEB_MAP_ITEM_ID } });
+        await map.load();
+        const entries = discoverJourneys(map.layers);
+        if (cancelled) return;
+        setJourneys(entries);
+        setRows(splitFlapActivities.map((activityId) => {
+          const choices = entries.filter((entry) => entry.activity === activityId);
+          return {
+            activity: activityId,
+            journey: choices.length ? choices[Math.floor(Math.random() * choices.length)] : null,
+            flipKey: 0,
+          };
+        }));
+        setStatus('ready');
+      } catch (error) {
+        console.error('Unable to load journeys for the homepage display.', error);
+        if (!cancelled) setStatus('error');
+      }
+    };
+    loadJourneys();
+    return () => { cancelled = true; };
+  }, []);
 
-  const message = archiveDisplayMessages[messageIndex];
-  const tileCount = 30;
-  const paddedText = message.padEnd(tileCount, ' ');
+  useEffect(() => {
+    if (paused || status !== 'ready') return undefined;
+    const timers = new Set();
+    const updateRow = (activityId) => {
+      const currentRow = rowsRef.current.find((row) => row.activity === activityId);
+      if (!currentRow) return;
+      const choices = journeys.filter((journey) => journey.activity === activityId);
+      if (choices.length < 2) return;
+      const alternatives = choices.filter((journey) => journey.id !== currentRow.journey?.id);
+      const next = alternatives[Math.floor(Math.random() * alternatives.length)];
+      setRows((current) => current.map((row) => row.activity === activityId
+        ? { ...row, journey: next, flipKey: row.flipKey + 1 }
+        : row));
+    };
+    splitFlapActivities.forEach((activityId, index) => {
+      const schedule = (delay) => {
+        const timeout = window.setTimeout(() => {
+          timers.delete(timeout);
+          updateRow(activityId);
+          schedule(9000);
+        }, delay);
+        timers.add(timeout);
+      };
+      schedule(9000 + index * 1800);
+    });
+    return () => timers.forEach((timer) => window.clearTimeout(timer));
+  }, [journeys, paused, status]);
 
   return (
-    <button
-      type="button"
-      className="archive-flap"
-      onClick={() => navigate('/community')}
+    <div
+      className="archive-flap-board"
+      role="group"
       onMouseEnter={() => setPaused(true)}
       onMouseLeave={() => setPaused(false)}
-      aria-label={`From the archive: ${message}`}
+      aria-label="Rotating archive journeys"
     >
-      <div className="archive-flap-track" key={flipKey}>
-        {paddedText.split('').map((character, index) => (
-          <span
-            className="archive-flap-tile"
-            key={`${index}-${character}`}
-            style={{ '--flap-delay': `${index * 38}ms` }}
-          >
-            <span className="archive-flap-glyph">{character === ' ' ? '\u00a0' : character}</span>
-            <span className="archive-flap-upper" aria-hidden="true" />
-            <span className="archive-flap-lower" aria-hidden="true" />
-          </span>
-        ))}
+      <div className="archive-flap-grid">
+        <div className="archive-flap-headings" aria-hidden="true">
+          <span>ACTIVITY</span>
+          <span>CONTRIBUTOR</span>
+          <span>JOURNEY</span>
+        </div>
+        {splitFlapActivities.map((activityId) => {
+          const activity = activities.find((item) => item.id === activityId);
+          const row = rows.find((item) => item.activity === activityId);
+          const journey = row?.journey;
+          const renderTrack = (value, column, cellCount) => (
+            <span className={`archive-flap-track-window archive-flap-track-window--${column}`} aria-hidden="true">
+              <span
+                className={`archive-flap-track archive-flap-track--${column}`}
+                key={`${journey?.id ?? 'empty'}-${row?.flipKey ?? 0}-${column}`}
+                style={{ '--flap-cell-count': cellCount }}
+              >
+                {Array.from((value || '').toUpperCase().padEnd(cellCount, ' ').slice(0, cellCount))
+                  .map((character, index) => (
+                    <span
+                      className="archive-flap-tile"
+                      key={`${index}-${character}`}
+                      style={{ '--flap-delay': `${index * 38}ms` }}
+                    >
+                      <span className="archive-flap-glyph">{character}</span>
+                      <span className="archive-flap-upper" aria-hidden="true" />
+                      <span className="archive-flap-lower" aria-hidden="true" />
+                    </span>
+                  ))}
+              </span>
+            </span>
+          );
+          return (
+            <button
+              type="button"
+              className="archive-flap-row"
+              key={activity.id}
+              style={{ '--row-color': activity.color }}
+              onClick={() => navigate('/community')}
+              aria-label={journey
+                ? `${activityName(activity.id)} journey from the archive: ${journey.person}, ${journey.title}`
+                : status === 'error'
+                  ? `${activityName(activity.id)} archive journeys unavailable`
+                  : `${activityName(activity.id)} archive journeys loading`}
+            >
+              <span className="archive-flap-activity"><i aria-hidden="true" />{activityName(activity.id)}</span>
+              {renderTrack(journey?.person, 'contributor', contributorFlapCount)}
+              {renderTrack(journey?.title, 'journey', titleFlapCount)}
+            </button>
+          );
+        })}
       </div>
-    </button>
+      <span
+        className="archive-flap-status"
+        role={status === 'error' ? 'alert' : 'status'}
+        aria-live="polite"
+      >
+        {status === 'error' ? 'Archive unavailable' : status === 'loading' ? 'Loading archive entries' : ''}
+      </span>
+    </div>
   );
 }
 
 function CartographicHero() {
   return (
     <div className="atlas-hero-map" aria-label="Bloomington movement routes">
-      <svg viewBox="0 0 620 360" role="img" aria-hidden="true" preserveAspectRatio="xMaxYMid meet">
-        <path className="atlas-route atlas-route--walking" d="M620 90H220" />
-        <path className="atlas-route atlas-route--running" d="M620 180H220" />
-        <path className="atlas-route atlas-route--cycling" d="M620 270H220" />
-      </svg>
+      {/* Horizontal lines removed - diagonal bands now in hero::after */}
     </div>
   );
 }
 
 function ActivityCard({ activity, navigate }) {
   const images = {
-    walking: '/Photos/Tracy%20Walk/Pictures_for_buttons/Walking_button',
-    running: '/Photos/Tracy%20Walk/Pictures_for_buttons/running_button',
-    cycling: '/Photos/Tracy%20Walk/Pictures_for_buttons/cycling_button',
+    walking: '/Photos/Tracy%20Walk/Pictures_for_buttons/Walking_button.png',
+    running: '/Photos/Tracy%20Walk/Pictures_for_buttons/running_button.png',
+    cycling: '/Photos/Tracy%20Walk/Pictures_for_buttons/cycling_button.png',
   };
 
   return (
@@ -411,13 +401,8 @@ function HomeArchiveSection({ navigate }) {
     <section className="atlas-archive-section">
       <div className="atlas-archive-inner">
         <div className="atlas-archive-intro">
-          <p>Perspective Overlap</p>
-          <span>From the Archive</span>
-          <div className="atlas-archive-indicators" aria-hidden="true">
-            {activities.map((activity) => (
-              <span key={activity.id} style={{ backgroundColor: activity.color }} />
-            ))}
-          </div>
+          <p>LIVE ARCHIVE</p>
+          <span>Rotating journeys</span>
         </div>
         <SplitFlapArchive navigate={navigate} />
         <a
@@ -438,15 +423,18 @@ function HomeArchiveSection({ navigate }) {
 function HomePage({ navigate }) {
   return (
     <main className="home atlas-home">
-      <header className="home-header atlas-header">
-        <Brand onClick={(event) => event.preventDefault()} />
-        <p className="atlas-location"><span className="eyebrow-dot" /> BLOOMINGTON, IN · 39°09' N · 86°32' W</p>
-        <nav className="atlas-nav" aria-label="Primary navigation">
-          <a href="#/community">ARCHIVE</a>
-          <a href="#/">ABOUT</a>
-          <a className="atlas-activity-link" href="#/your-activity">YOUR ACTIVITY <span aria-hidden="true">↗</span></a>
-        </nav>
-      </header>
+      <div className="atlas-site-header">
+        <header className="home-header atlas-header">
+          <Brand onClick={(event) => event.preventDefault()} />
+          <p className="atlas-location"><span className="eyebrow-dot" /> BLOOMINGTON, IN · 39°09' N · 86°32' W</p>
+          <nav className="atlas-nav" aria-label="Primary navigation">
+            <a href="#/community">ARCHIVE</a>
+            <a href="#/">ABOUT</a>
+            <a className="atlas-activity-link" href="#/your-activity">YOUR ACTIVITY <span aria-hidden="true">↗</span></a>
+          </nav>
+        </header>
+        <HomeArchiveSection navigate={navigate} />
+      </div>
       <section className="atlas-hero">
         <div className="atlas-hero-copy">
           <p className="atlas-kicker">AN ATLAS OF PERSONAL MOVEMENT</p>
@@ -463,117 +451,12 @@ function HomePage({ navigate }) {
           ))}
         </div>
       </section>
-      <HomeArchiveSection navigate={navigate} />
     </main>
   );
 }
 
-function CommunityArchivePage({ navigate }) {
-  const [selectedActivities, setSelectedActivities] = useState(['walking', 'running', 'cycling']);
-  const [distanceFilter, setDistanceFilter] = useState('all');
-  const [showPictures, setShowPictures] = useState(true);
-  const [basemapChoice, setBasemapChoice] = useState('original');
-  const [search, setSearch] = useState('');
-
-  const filteredEntries = communityArchiveEntries.filter((entry) => {
-    const activityMatches = selectedActivities.includes(entry.id);
-    const distanceMatches = distanceFilter === 'all'
-      || (distanceFilter === 'short' && entry.distance < 4)
-      || (distanceFilter === 'medium' && entry.distance >= 4 && entry.distance < 7)
-      || (distanceFilter === 'long' && entry.distance >= 7);
-    const searchMatches = `${entry.title} ${entry.person} ${entry.location} ${entry.description}`
-      .toLowerCase().includes(search.toLowerCase());
-    return activityMatches && distanceMatches && searchMatches;
-  });
-
-  return (
-    <main className="community-page">
-      <header className="community-header">
-        <Brand onClick={(event) => { event.preventDefault(); navigate('/'); }} />
-        <div className="community-title">
-          <h1>Community Archive</h1>
-          <span>BLOOMINGTON, IN</span>
-        </div>
-        <button className="community-activity-link" onClick={() => navigate('/your-activity')}>YOUR ACTIVITY <span aria-hidden="true">↗</span></button>
-      </header>
-      <div className="community-layout">
-        <aside className="community-controls">
-          <div className="community-basemap-control">
-            <label htmlFor="community-basemap">MAP APPEARANCE</label>
-            <select id="community-basemap" value={basemapChoice} onChange={(event) => setBasemapChoice(event.target.value)}>
-              <option value="original">Original</option>
-              <option value="topographic">Topographic</option>
-              <option value="imagery">Imagery Hybrid</option>
-            </select>
-          </div>
-          <label className="community-search">
-            <span>SEARCH</span>
-            <input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Place, person, route..." />
-          </label>
-          <fieldset>
-            <legend>ACTIVITY</legend>
-            {['all', 'walking', 'running', 'cycling'].map((id) => (
-              <button
-                key={id}
-                className={id === 'all' ? (selectedActivities.length === 3 ? 'is-active' : '') : (selectedActivities.includes(id) ? 'is-active' : '')}
-                style={id !== 'all' && selectedActivities.includes(id) ? {
-                  '--filter-active': id === 'walking' ? '#4E5894' : id === 'running' ? '#E76D6F' : '#E2D489',
-                  '--filter-text': id === 'cycling' ? '#26332c' : '#fff',
-                } : undefined}
-                onClick={() => {
-                  if (id === 'all') {
-                    setSelectedActivities(['walking', 'running', 'cycling']);
-                  } else {
-                    setSelectedActivities((current) => current.includes(id)
-                      ? current.filter((activity) => activity !== id)
-                      : [...current, id]);
-                  }
-                }}
-              >
-                {id === 'all' ? 'All' : id}
-              </button>
-            ))}
-          </fieldset>
-          <fieldset>
-            <legend>DISTANCE</legend>
-            {['all', 'short', 'medium', 'long'].map((id) => (
-              <button key={id} className={distanceFilter === id ? 'is-active' : ''} onClick={() => setDistanceFilter(id)}>
-                {id === 'all' ? 'All' : id === 'short' ? 'Under 4 mi' : id === 'medium' ? '4–7 mi' : '7+ mi'}
-              </button>
-            ))}
-          </fieldset>
-          <label className="community-picture-toggle">
-            <span>PHOTOS</span>
-            <input type="checkbox" checked={showPictures} onChange={(event) => setShowPictures(event.target.checked)} />
-          </label>
-        </aside>
-        <section className="community-map-section">
-          <div className="community-map" aria-label="Community route map">
-            <Suspense fallback={<div className="arcgis-map-loading">Loading community map…</div>}>
-              <ArcGISCommunityMap
-                selectedActivities={selectedActivities}
-                showPictures={showPictures}
-                basemapChoice={basemapChoice}
-                onBasemapChoice={setBasemapChoice}
-              />
-            </Suspense>
-          </div>
-          <div className="community-results">
-            {filteredEntries.map((entry) => (
-              <article className="community-card" key={`${entry.title}-${entry.person}`}>
-                {showPictures && <img src={entry.image} alt="" />}
-                <div>
-                  <span className={`community-card-accent community-card-accent--${entry.id}`} />
-                  <strong>{entry.title}</strong>
-                  <small>{entry.person} · {entry.location} · {entry.distance} mi</small>
-                </div>
-              </article>
-            ))}
-          </div>
-        </section>
-      </div>
-    </main>
-  );
+function activityName(activity) {
+  return { walking: 'Walking', running: 'Running', cycling: 'Cycling' }[activity] || 'Activity unknown';
 }
 
 function YourActivityPage({ history, historyError, navigate }) {
@@ -671,9 +554,6 @@ function ActivityPage({ id, activity, navigate }) {
   const [query, setQuery] = useState('');
   const activityDetails = activities.find((item) => item.id === id);
   const activityLabel = activityDetails.label;
-  const visibleArchives = useMemo(() => activity.archives.filter((item) =>
-    item.slice(0, 3).join(' ').toLowerCase().includes(query.toLowerCase()),
-  ), [activity, query]);
 
   return (
     <main className="activity-page">
@@ -728,20 +608,9 @@ function ActivityPage({ id, activity, navigate }) {
         </div>
         <div className="archive-layout">
           <div className="archive-list" aria-live="polite">
-            {visibleArchives.length > 0 ? visibleArchives.map((item, index) => (
-              <article className="archive-card" key={item[0]}>
-                <span className="archive-number">0{index + 1}</span>
-                <img src={photo(item[3], 500)} alt="" />
-                <div className="archive-card-copy">
-                  <h3>{item[0]}</h3>
-                  <p>{item[1]} <span>·</span> {item[2]}</p>
-                </div>
-                <span className="archive-date">{item[4]}</span>
-                <span className="archive-card-arrow" aria-hidden="true">↗</span>
-              </article>
-            )) : (
-              <p className="empty-search">No stories match that search. Try another place or name.</p>
-            )}
+            <Suspense fallback={<p>Loading journeys…</p>}>
+              <ActivityJourneyArchive activity={id} query={query} navigate={navigate} />
+            </Suspense>
           </div>
           <BloomingtonMap />
         </div>
@@ -795,157 +664,6 @@ function BloomingtonMap() {
       </div>
       <div className="map-legend"><span><i /> COMMUNITY STORIES</span><span>+ OPEN MAP</span></div>
     </aside>
-  );
-}
-
-function StoryPage({ id, activity, onBack }) {
-  const videoRef = useRef(null);
-  const [playing, setPlaying] = useState(true);
-  const [progress, setProgress] = useState(0);
-  const [duration, setDuration] = useState(activity.storyTime || 0);
-  const [selectedMoment, setSelectedMoment] = useState(null);
-
-  useEffect(() => {
-    const video = videoRef.current;
-    if (!video) return undefined;
-    const updateProgress = () => setProgress(video.currentTime);
-    video.addEventListener('timeupdate', updateProgress);
-    return () => video.removeEventListener('timeupdate', updateProgress);
-  }, []);
-
-  const updateDuration = (video) => {
-    if (Number.isFinite(video.duration) && video.duration > 0) {
-      setDuration(video.duration);
-    }
-  };
-
-  const progressPercent = duration > 0
-    ? Math.min(Math.max((progress / duration) * 100, 0), 100)
-    : 0;
-
-  const togglePlay = async () => {
-    const video = videoRef.current;
-    if (!video) return;
-    if (video.paused) {
-      try {
-        await video.play();
-        setPlaying(true);
-        setSelectedMoment(null);
-      } catch {
-        setPlaying(false);
-      }
-    } else {
-      video.pause();
-      setPlaying(false);
-    }
-  };
-
-  const showMoment = (moment) => {
-    const video = videoRef.current;
-    const seekTime = moment.atRatio * (duration > 0 ? duration : walkingVideoDuration);
-    if (video) {
-      video.pause();
-      video.currentTime = seekTime;
-    }
-    setProgress(seekTime);
-    setPlaying(false);
-    setSelectedMoment(moment);
-  };
-
-  const closeMoment = async () => {
-    setSelectedMoment(null);
-    const video = videoRef.current;
-    if (video && video.paused) {
-      try {
-        await video.play();
-        setPlaying(true);
-      } catch {
-        setPlaying(false);
-      }
-    }
-  };
-
-  const activityColor = activities.find((item) => item.id === id)?.color || '#26332c';
-  const activityTextColor = id === 'cycling' ? '#26332c' : '#fff';
-
-  return (
-    <main
-      className="story-page"
-      style={{
-        '--activity-color': activityColor,
-        '--activity-text-color': activityTextColor,
-      }}
-    >
-      <header className="story-header">
-        <button className="back-link" onClick={onBack}><span aria-hidden="true">←</span> BACK TO STORIES</button>
-        <Brand light onClick={onBack} />
-        <span className="story-header-label">EYES OF BLOOMINGTON / {activity.storyLocation.split(' · ')[0].toUpperCase()}</span>
-      </header>
-      <section className="journey">
-        <video
-          ref={videoRef}
-          className="journey-video"
-          src={activity.videoUrl || 'https://videos.pexels.com/video-files/3195394/3195394-hd_1920_1080_25fps.mp4'}
-          poster={photo(activity.storyImage, 1920)}
-          autoPlay
-          muted
-          playsInline
-          onClick={togglePlay}
-          onLoadedMetadata={(event) => {
-            event.currentTarget.playbackRate = 1.5;
-            updateDuration(event.currentTarget);
-          }}
-          onDurationChange={(event) => updateDuration(event.currentTarget)}
-          onPlay={() => setPlaying(true)}
-          onPause={() => setPlaying(false)}
-          aria-label={`Journey video: ${activity.storyTitle}`}
-        />
-        {!playing && (
-          <button className="journey-play" onClick={togglePlay} aria-label="Play journey video">
-            <span className="play-icon" aria-hidden="true" />
-          </button>
-        )}
-        <aside className="journey-photo-list" aria-label="Walking photo moments">
-          <div className="journey-photo-list-header">
-            <span>PHOTO MOMENTS</span>
-            <span>{moments.length}</span>
-          </div>
-          <div className="journey-photo-list-scroll">
-            {moments.map((moment, index) => {
-              const seekTime = moment.atRatio * (duration > 0 ? duration : walkingVideoDuration);
-              const positionedMoment = { ...moment, at: seekTime, time: formatVideoTime(seekTime) };
-              return (
-                <button
-                  key={moment.atRatio}
-                  className={`journey-photo-item${selectedMoment?.at === seekTime ? ' is-selected' : ''}`}
-                  onClick={() => showMoment(positionedMoment)}
-                >
-                  <span className="journey-photo-marker" aria-hidden="true" />
-                  <img src={moment.image} alt="" />
-                  <span className="journey-photo-copy">
-                    <strong>{String(index + 1).padStart(2, '0')} · {positionedMoment.time}</strong>
-                    <small>{moment.detail}</small>
-                  </span>
-                </button>
-              );
-            })}
-          </div>
-        </aside>
-        <div className="journey-bottom">
-          <div
-            className="timeline"
-          >
-            <span className="timeline-base" />
-            <span className="timeline-progress" style={{ width: `${progressPercent}%` }} />
-            <span className="timeline-marker timeline-marker--static" style={{ left: '100%' }} aria-hidden="true"><span /></span>
-          </div>
-          <span className="control-time">{`${formatVideoTime(progress)} / ${formatVideoTime(duration)}`}</span>
-          <button className={`control-play${playing ? ' is-paused' : ' is-playing'}`} onClick={togglePlay} aria-label={playing ? 'Pause video' : 'Play video'}>
-            {playing ? <span className="pause-icon" aria-hidden="true"><i /><i /></span> : <span className="play-icon" aria-hidden="true" />}
-          </button>
-        </div>
-      </section>
-    </main>
   );
 }
 

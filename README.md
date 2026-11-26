@@ -8,6 +8,26 @@ Everything you do here is contained within this one codespace. There is no repos
 
 This project was bootstrapped for you with [Vite](https://vitejs.dev/).
 
+## Community journeys
+
+The Community Archive and activity archives discover routes from the primary ArcGIS Web Map `fc684cffe014422090d640cbffb97458`. Put route layers inside the Walk, Run, or Cycling group and name them `Activity / Participant Name / Journey Title`. Original case studies and their separate photo layers are associated by their existing Web Map layer IDs; keep those IDs when reorganizing the map. Additional routes are labeled as illustrative prototype contributions.
+
+The archive opens with all routes on the community map. Search and activity filters narrow the journey cards; choosing a card opens that journey's map and documented moments. The full-screen explorer has its own searchable list, activity filters, and basemap selector. Choosing a journey isolates its route and photo layer; returning to the archive retains its search and filter state. The map instance is shared between these views, and alternative appearances use only the basemap from their Web Maps. ArcGIS loading errors are shown in the affected view.
+
+### Case-study asset audit
+
+[`src/community/caseStudyAssets.json`](src/community/caseStudyAssets.json) contains the audited case-study assets and verified timestamps from [`public/Photos/Data/calibrated-journey-assets.json`](public/Photos/Data/calibrated-journey-assets.json). Each entry contains the Vimeo URL, original ArcGIS route GeoJSON, marker features and attachments, and local photographs with EXIF GPS and DateTimeOriginal. ArcGIS marker geometry is in WGS84 (EPSG:4326); GeoJSON route coordinates are longitude, latitude, and any elevation supplied by the source. Photo-to-marker links are based on exact attachment filenames, not proximity. Marker records remain separate from photo coordinates.
+
+Photo capture times are local camera times; `utcOffset` is null where EXIF does not provide OffsetTimeOriginal. Journey pages use the verified video timestamps for the photos and live ArcGIS marker IDs. Playback highlights the most recent timestamp in video order; before the first timestamp no photo or marker is active. The live map and Vimeo player require network access. The snapshot must be refreshed when the source assets change.
+
+On interactive journey maps, the existing marker layer is drawn above the route with opaque white centers, the published activity-colored outlines, and a fixed symbol size across zoom levels. Selected markers use an outline-colored halo without tinting their centers. No route or marker geometry is changed.
+
+### Internal timestamp calibration
+
+Run `npm start` and open `http://localhost:3000/#/internal/timestamp-calibration`. This unlinked tool is available only in the Vite development build; it is not an authentication mechanism, so do not expose the development server publicly.
+
+The tool starts from the verified inventory or previously saved browser progress. Select a journey and photo, use the Vimeo controls to find its moment, and revise the current time if needed. Progress is stored in this browser's local storage, not synchronized between browsers or devices. Storage failures or changed video/map associations are reported rather than silently overwriting saved work. Export downloads the complete inventory with verified timestamps on each photo and associated ArcGIS marker. A new export does not automatically update the site's source data: validate it and update both the public export and the source inventory together.
+
 ## Available Scripts
 
 In the project directory, you can run:

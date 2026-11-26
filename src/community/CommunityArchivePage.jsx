@@ -1,0 +1,212 @@
+import { Component, lazy, Suspense, useMemo, useState } from 'react';
+import RoutePreview from './RoutePreview';
+
+const ArcGISCommunityMap = lazy(() => import('./ArcGISCommunityMap'));
+
+class MapErrorBoundary extends Component {
+  state = { failed: false };
+
+  static getDerivedStateFromError() { return { failed: true }; }
+
+  componentDidCatch(error) {
+    console.error('Unable to render community map.', error);
+    this.props.onError();
+  }
+
+  render() {
+    return this.state.failed
+      ? <div className="arcgis-map-error" role="alert">The community map could not load. Please try again later.</div>
+      : this.props.children;
+  }
+}
+
+export default function CommunityArchivePage({ navigate, view, journeyId, Brand, activities, activityName }) {
+  const allActivities = useMemo(() => activities.map(({ id }) => id), [activities]);
+  const [archiveActivity, setArchiveActivity] = useState('all');
+  const [archiveSearch, setArchiveSearch] = useState('');
+  const [explorerActivities, setExplorerActivities] = useState(allActivities);
+  const [explorerSearch, setExplorerSearch] = useState('');
+  const [sidebarOpen, setSidebarOpen] = useState(true);
+  const [basemapChoice, setBasemapChoice] = useState('original');
+  const [journeys, setJourneys] = useState([]);
+  const [catalogStatus, setCatalogStatus] = useState('loading');
+  const [momentData, setMomentData] = useState({ journeyId: null, status: 'idle', moments: [] });
+  const selectedJourneyId = view === 'archive' ? null : (journeys.find((journey) => encodeURIComponent(journey.id) === journeyId)?.id || journeyId);
+  const selectedJourney = journeys.find((journey) => journey.id === selectedJourneyId);
+  const matchesSearch = (journey, search) => `${journey.person} ${journey.title}`.toLowerCase().includes(search.trim().toLowerCase());
+  const archiveEntries = journeys.filter((journey) =>
+    (archiveActivity === 'all' || journey.activity === archiveActivity) && matchesSearch(journey, archiveSearch))
+    .sort((a, b) => Number(b.isCaseStudy) - Number(a.isCaseStudy));
+  const explorerEntries = journeys.filter((journey) =>
+    explorerActivities.includes(journey.activity) && matchesSearch(journey, explorerSearch));
+  const selectedMoments = momentData.journeyId === selectedJourneyId ? momentData : { status: 'loading', moments: [] };
+  const openJourney = (id, destination) => navigate(`/community/${destination}/${encodeURIComponent(id)}`);
+
+  return (
+    <main className={`community-page community-page--${view}`}>
+      {view !== 'explorer' && (
+        <header className="community-header">
+          <Brand onClick={(event) => { event.preventDefault(); navigate('/'); }} />
+          {view !== 'archive' && <div className="community-title"><h1>Community Archive</h1><span>BLOOMINGTON, IN</span></div>}
+          <button className="community-activity-link" onClick={() => navigate('/your-activity')}>YOUR ACTIVITY <span aria-hidden="true">↗</span></button>
+        </header>
+      )}
+      <div className={`archive-workspace archive-workspace--${view}${view === 'explorer' && !sidebarOpen ? ' is-collapsed' : ''}`}>
+        {view === 'archive' && (
+          <section className="archive-intro">
+            <h1>Community Archive</h1>
+          </section>
+        )}
+        <section className="archive-map-shell" aria-label={view === 'archive' ? 'Community Map' : undefined}>
+          {view === 'archive' && (
+            <div className="archive-map-heading">
+              <p className="archive-kicker">01 / THE COMMUNITY ATLAS</p>
+              <span>BLOOMINGTON, IN / ROUTES &amp; STORIES</span>
+            </div>
+          )}
+          <div className="community-map archive-map" aria-label="Community route map">
+            <MapErrorBoundary onError={() => setCatalogStatus('error')}>
+              <Suspense fallback={<div className="arcgis-map-loading">Loading community map…</div>}>
+                <ArcGISCommunityMap
+                  selectedActivities={view === 'explorer' ? explorerActivities : allActivities}
+                  showPictures={view !== 'detail'}
+                  showMapContext={view === 'detail'}
+                  basemapChoice={basemapChoice}
+                  onBasemapChoice={setBasemapChoice}
+                  selectedJourneyId={selectedJourneyId}
+                  onJourneys={setJourneys}
+                  onCatalogStatus={setCatalogStatus}
+                  onMoments={setMomentData}
+                />
+              </Suspense>
+            </MapErrorBoundary>
+            {view === 'explorer' && !sidebarOpen && <button className="explorer-open" onClick={() => setSidebarOpen(true)} aria-label="Open explorer sidebar">☰ <span>Explore</span></button>}
+          </div>
+          {view === 'archive' && (
+            <div className="archive-map-footer">
+              <div className="archive-map-legend" aria-label="Activity colors">
+                {activities.map((activity) => <span key={activity.id}><i className={`archive-activity-color--${activity.id}`} />{activityName(activity.id)}</span>)}
+              </div>
+              <button className="archive-map-expand" onClick={() => { setSidebarOpen(true); navigate('/community/explorer'); }}>Explore Full Map <span aria-hidden="true">↗</span></button>
+            </div>
+          )}
+        </section>
+        {view === 'archive' && (
+          <section className="individual-journeys">
+            <div className="individual-heading">
+              <div>
+                <p className="archive-kicker">02 / EXPLORE THE COLLECTION</p>
+                <h2>Individual Journeys</h2>
+                <p className="individual-heading-description">Original case studies and illustrative prototype contributions.</p>
+              </div>
+              <div className="archive-stat-group" role="group" aria-label="Journey counts by activity">
+                {catalogStatus !== 'ready' && <p className="archive-stat-label">{catalogStatus === 'error' ? 'COUNTS UNAVAILABLE' : 'LOADING COUNTS'}</p>}
+                <div className="archive-stats">
+                  {activities.map((activity) => (
+                    <div className="archive-stat" key={activity.id}>
+                      <span className={`archive-stat-accent archive-activity-color--${activity.id}`} />
+                      <strong>{catalogStatus === 'ready' ? journeys.filter((journey) => journey.activity === activity.id).length : '—'}</strong>
+                      <span>{activityName(activity.id)} journeys</span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            </div>
+            <div className="archive-filter-bar">
+              <label className="archive-search">Search journeys<input type="search" value={archiveSearch} onChange={(event) => setArchiveSearch(event.target.value)} placeholder="Person or journey…" /></label>
+              <div className="archive-filter-buttons" aria-label="Filter journeys by activity">
+                {['all', ...allActivities].map((id) => <button key={id} className={archiveActivity === id ? 'is-active' : ''} aria-pressed={archiveActivity === id} onClick={() => setArchiveActivity(id)}>{id === 'all' ? 'All' : activityName(id)}</button>)}
+              </div>
+            </div>
+            {catalogStatus === 'loading' && <p>Loading journeys…</p>}
+            {catalogStatus === 'error' && <p role="alert">The journey archive could not load.</p>}
+            {catalogStatus === 'ready' && !archiveEntries.length && <p>No journeys match your search and filters.</p>}
+            <div className="journey-grid">
+              {archiveEntries.map((entry) => (
+                <button className="community-card atlas-journey-card" key={entry.id} onClick={() => openJourney(entry.id, 'journey')}>
+                  <RoutePreview journey={entry} />
+                  <span className="community-card-copy">
+                    <span className="atlas-card-type">{entry.isCaseStudy ? 'Original case study' : 'Illustrative prototype'}</span>
+                    <strong>{entry.title}</strong>
+                    <small>{entry.person} · {activityName(entry.activity)}</small>
+                  </span>
+                </button>
+              ))}
+            </div>
+          </section>
+        )}
+        {view === 'explorer' && sidebarOpen && (
+          <aside className="explorer-sidebar" aria-label="Community explorer">
+            <div className="explorer-sidebar-header">
+              <button className="journey-back" onClick={() => navigate('/community')}>← Back to Archive</button>
+              <button className="explorer-collapse" onClick={() => setSidebarOpen(false)} aria-label="Collapse explorer sidebar">←</button>
+            </div>
+            <div className="explorer-scroll">
+              {selectedJourneyId ? (
+                <>
+                  <button className="journey-back" onClick={() => navigate('/community/explorer')}>← All journeys</button>
+                  <JourneyInformation journey={selectedJourney} catalogStatus={catalogStatus} moments={selectedMoments} activityName={activityName}>
+                    {selectedJourney && <button className="archive-text-link" onClick={() => openJourney(selectedJourney.id, 'journey')}>Open journey story ↗</button>}
+                  </JourneyInformation>
+                </>
+              ) : (
+                <>
+                  <p className="archive-kicker">THE COMMUNITY ATLAS</p><h2>Explore the map</h2>
+                  <label className="explorer-label" htmlFor="community-basemap">MAP APPEARANCE</label>
+                  <select id="community-basemap" value={basemapChoice} onChange={(event) => setBasemapChoice(event.target.value)}>
+                    <option value="original">Original</option><option value="topographic">Topographic</option><option value="imagery">Imagery Hybrid</option>
+                  </select>
+                  <fieldset className="explorer-filters"><legend>ACTIVITY</legend>
+                    {activities.map((activity) => <label key={activity.id}><input type="checkbox" checked={explorerActivities.includes(activity.id)} onChange={() => setExplorerActivities((current) => current.includes(activity.id) ? current.filter((id) => id !== activity.id) : [...current, activity.id])} /><i style={{ background: activity.color }} />{activityName(activity.id)}</label>)}
+                  </fieldset>
+                  <label className="explorer-label" htmlFor="explorer-search">SEARCH JOURNEYS</label>
+                  <input id="explorer-search" type="search" value={explorerSearch} onChange={(event) => setExplorerSearch(event.target.value)} placeholder="Person or journey…" />
+                  <p className="explorer-list-label">JOURNEYS / {explorerEntries.length}</p>
+                  {catalogStatus === 'loading' && <p>Loading journeys…</p>}
+                  {catalogStatus === 'error' && <p role="alert">The journey archive could not load.</p>}
+                  {catalogStatus === 'ready' && !explorerEntries.length && <p>No journeys match your search and filters.</p>}
+                  <div className="explorer-list">
+                    {explorerEntries.map((journey) => <button key={journey.id} onClick={() => openJourney(journey.id, 'explorer')}><span className={`community-card-accent community-card-accent--${journey.activity}`} /><strong>{journey.title}</strong><small>{journey.person} · {activityName(journey.activity)}</small></button>)}
+                  </div>
+                </>
+              )}
+            </div>
+          </aside>
+        )}
+        {view === 'detail' && (
+          <aside className="journey-story-panel">
+            <button className="journey-back" onClick={() => navigate('/community')}>← Back to Archive</button>
+            <JourneyInformation journey={selectedJourney} catalogStatus={catalogStatus} moments={selectedMoments} activityName={activityName}>
+              {selectedJourney && <button className="archive-text-link" onClick={() => { setSidebarOpen(true); openJourney(selectedJourney.id, 'explorer'); }}>View on Community Map ↗</button>}
+            </JourneyInformation>
+          </aside>
+        )}
+      </div>
+    </main>
+  );
+}
+
+function JourneyInformation({ journey, catalogStatus, moments, activityName, children }) {
+  if (!journey) return <p>{catalogStatus === 'loading' ? 'Loading journey…' : catalogStatus === 'error' ? 'The journey could not be loaded.' : 'Journey not found in the published map.'}</p>;
+  return (
+    <div className="journey-information">
+      <p className="archive-kicker">{journey.isCaseStudy ? 'ORIGINAL CASE STUDY' : 'ILLUSTRATIVE PROTOTYPE CONTRIBUTION'}</p>
+      <h2>{journey.title}</h2>
+      <p className="journey-byline">{journey.person} · {activityName(journey.activity)}{journey.distance != null ? ` · ${journey.distance.toFixed(2)} mi` : ''}</p>
+      {journey.geometryError && <p role="alert">Route geometry is unavailable; the map could not zoom to this journey.</p>}
+      {children}
+      {journey.isCaseStudy && <a className="archive-text-link" href={`#/${journey.activity}/story`}>View featured story ↗</a>}
+      <div className="journey-moments">
+        <h3>Documented moments</h3>
+        {moments.status === 'loading' && <p>Loading moments…</p>}
+        {moments.status === 'error' && <p role="alert">Documented moments could not be loaded.</p>}
+        {moments.status === 'ready' && !moments.moments.length && <p>No documented moments are available for this journey.</p>}
+        {moments.moments.map((moment) => <article className="journey-moment" key={moment.id}>
+          <p className="archive-kicker">MOMENT {moment.id}</p>
+          {moment.images.map((image) => <img key={image.url} src={image.url} alt={image.name || `Photograph from ${journey.title}`} loading="lazy" />)}
+          {moment.observations.map((observation) => <p key={observation}>{observation}</p>)}
+        </article>)}
+      </div>
+    </div>
+  );
+}
