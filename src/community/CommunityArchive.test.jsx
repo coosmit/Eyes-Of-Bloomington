@@ -7,7 +7,7 @@ const mocks = vi.hoisted(() => ({ mounts: 0 }));
 vi.mock('./ArcGISCommunityMap', async () => {
   const React = await import('react');
   return {
-    default: ({ onJourneys, onCatalogStatus, onMoments, selectedJourneyId, selectedActivities, basemapChoice, showMapContext, showPictures }) => {
+    default: ({ onJourneys, onCatalogStatus, onMoments, selectedJourneyId, selectedActivities, basemapChoice, showMapContext, showPictures, movementView, movementLayers }) => {
       React.useEffect(() => {
         mocks.mounts += 1;
         onJourneys([
@@ -23,14 +23,44 @@ vi.mock('./ArcGISCommunityMap', async () => {
           moments: selectedJourneyId === 'tracy' ? [{ id: 1, images: [{ url: '/photo.jpg', name: 'Walk photograph' }], observations: ['Note: A familiar street'] }] : [],
         });
       }, [onMoments, selectedJourneyId]);
-      return <div data-testid="map-state" data-context={String(showMapContext)} data-pictures={String(showPictures)}>{selectedJourneyId || 'collective'} / {selectedActivities.join(',')} / {basemapChoice}</div>;
+      return <div data-testid="map-state" data-context={String(showMapContext)} data-pictures={String(showPictures)} data-movement={String(movementView)} data-layers={JSON.stringify(movementLayers)}>{selectedJourneyId || 'collective'} / {selectedActivities.join(',')} / {basemapChoice}</div>;
     },
   };
 });
 
 beforeEach(() => {
   mocks.mounts = 0;
+  window.localStorage.clear();
   vi.spyOn(window, 'scrollTo').mockImplementation(() => {});
+});
+
+test('switches visualization without losing explorer filters or journey selection', async () => {
+  window.location.hash = '#/community';
+  render(<App />);
+  await screen.findByRole('button', { name: /First Walk of the Year/ });
+  expect(screen.getByRole('button', { name: 'Map View' }).getAttribute('aria-pressed')).toBe('true');
+  fireEvent.click(screen.getByRole('button', { name: 'Movement View' }));
+  expect(screen.getByTestId('map-state').getAttribute('data-movement')).toBe('true');
+  expect(screen.getByText('Bloomington reimagined through collective movement.')).toBeDefined();
+  const controls = screen.getByRole('group', { name: 'Movement layers' });
+  fireEvent.click(within(controls).getByLabelText(/Heatmap/));
+  fireEvent.click(within(controls).getByLabelText(/Route Hierarchy/));
+  fireEvent.click(within(controls).getByLabelText(/Convergence Points/));
+  expect(JSON.parse(screen.getByTestId('map-state').getAttribute('data-layers'))).toEqual({ heatmap: false, traces: true, hierarchy: true, convergence: true });
+  fireEvent.click(screen.getByRole('button', { name: /Explore Full Map/ }));
+  const sidebar = await screen.findByLabelText('Community explorer');
+  expect(within(sidebar).getByLabelText('MAP APPEARANCE').disabled).toBe(true);
+  fireEvent.click(within(sidebar).getByLabelText('Cycling'));
+  fireEvent.click(within(sidebar).getByRole('button', { name: /Tracy's Past/ }));
+  await screen.findByRole('heading', { name: "Tracy's Past" });
+  expect(screen.getByTestId('map-state').textContent).toContain('tracy / walking,running');
+  expect(screen.getByTestId('map-state').getAttribute('data-movement')).toBe('true');
+  expect(screen.getByLabelText(/Route Hierarchy/).checked).toBe(true);
+  fireEvent.click(screen.getByRole('button', { name: 'Map View' }));
+  expect(screen.getByTestId('map-state').getAttribute('data-movement')).toBe('false');
+  expect(screen.queryByRole('group', { name: 'Movement layers' })).toBeNull();
+  expect(screen.getByTestId('map-state').textContent).toContain('tracy / walking,running');
+  expect(mocks.mounts).toBe(1);
 });
 
 test('landing filters cards without filtering the community map and restores them after a detail view', async () => {
@@ -100,4 +130,22 @@ test('detail view opens the same selected route in the community explorer', asyn
   expect(screen.getByTestId('map-state').getAttribute('data-context')).toBe('false');
   expect(screen.getByTestId('map-state').getAttribute('data-pictures')).toBe('true');
   expect(mocks.mounts).toBe(1);
+});
+
+test('records a community journey with its contributor and route thumbnail', async () => {
+  window.location.hash = '#/community/journey/bailey';
+  render(<App />);
+  await screen.findByRole('heading', { name: 'First Walk of the Year' });
+  await waitFor(() => expect(JSON.parse(window.localStorage.getItem('eyes-of-bloomington:journey-history'))[0]).toMatchObject({
+    path: '/community/journey/bailey', person: 'Bailey Scott', activity: 'walking', preview: ['M0 0 L10 10'],
+  }));
+  window.location.hash = '#/your-activity';
+  window.dispatchEvent(new HashChangeEvent('hashchange'));
+  const recent = (await screen.findByRole('heading', { name: 'Recently Viewed' })).closest('section');
+  const link = within(recent).getByRole('link', { name: /First Walk of the Year/ });
+  expect(link.getAttribute('href')).toBe('#/community/journey/bailey');
+  expect(link.textContent).toContain('Bailey Scott · Walking');
+  expect(within(link).getByRole('img', { name: 'Route preview for First Walk of the Year' })).toBeDefined();
+  fireEvent.click(link);
+  expect(await screen.findByRole('heading', { name: 'First Walk of the Year' })).toBeDefined();
 });

@@ -19,6 +19,9 @@ export default function StoryPage({ id, activity, activities, Brand, onBack }) {
   const iframeRef = useRef(null);
   const playerRef = useRef(null);
   const photoListRef = useRef(null);
+  const lightboxRef = useRef(null);
+  const lightboxCloseRef = useRef(null);
+  const lightboxTriggerRef = useRef(null);
   const seekRequestRef = useRef(0);
   const seekingRef = useRef(false);
   const [playing, setPlaying] = useState(false);
@@ -29,9 +32,41 @@ export default function StoryPage({ id, activity, activities, Brand, onBack }) {
   const [mapStatus, setMapStatus] = useState('loading');
   const [mapJourneys, setMapJourneys] = useState([]);
   const [activeFilename, setActiveFilename] = useState(null);
+  const [lightboxIndex, setLightboxIndex] = useState(null);
+  const lightboxOpen = lightboxIndex !== null;
   const activePhoto = journey.photos.find((photo) => photo.filename === activeFilename);
   const mapJourney = mapJourneys.find((item) => item.id === journey.route.layerId);
   const vimeoId = new URL(journey.video.url).pathname.split('/').filter(Boolean).pop();
+
+  useEffect(() => {
+    if (!lightboxOpen) return undefined;
+    lightboxCloseRef.current?.focus();
+    const handleKeyDown = (event) => {
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        setLightboxIndex(null);
+      } else if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
+        event.preventDefault();
+        const step = event.key === 'ArrowLeft' ? -1 : 1;
+        setLightboxIndex((index) => Math.min(Math.max(index + step, 0), journey.photos.length - 1));
+      } else if (event.key === 'Tab') {
+        const buttons = [...lightboxRef.current.querySelectorAll('button:not(:disabled)')];
+        const first = buttons[0];
+        const last = buttons[buttons.length - 1];
+        if (!buttons.includes(document.activeElement)
+          || (event.shiftKey && document.activeElement === first)
+          || (!event.shiftKey && document.activeElement === last)) {
+          event.preventDefault();
+          (event.shiftKey ? last : first).focus();
+        }
+      }
+    };
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('keydown', handleKeyDown);
+      if (lightboxTriggerRef.current?.isConnected) lightboxTriggerRef.current.focus();
+    };
+  }, [lightboxOpen, journey.photos.length]);
 
   useEffect(() => {
     const list = photoListRef.current;
@@ -160,33 +195,46 @@ export default function StoryPage({ id, activity, activities, Brand, onBack }) {
         <span className="story-header-label">EYES OF BLOOMINGTON / {activity.storyLocation.split(' · ')[0].toUpperCase()}</span>
       </header>
       <section className="journey">
-        <div ref={iframeRef} className="journey-video" />
+        <div className="journey-video-area">
+          <div ref={iframeRef} className="journey-video" />
+        </div>
+        <div className="journey-story-map" aria-label="Journey route and photo markers">
+          <Suspense fallback={<div className="arcgis-map-loading">Loading journey map…</div>}>
+            <ArcGISCommunityMap
+              selectedActivities={[id]} selectedJourneyId={journey.route.layerId} showPictures
+              showMapContext={false} basemapChoice="original" onJourneys={setMapJourneys}
+              onCatalogStatus={setMapStatus} activeMarkerIds={activePhoto?.markerObjectIds}
+              onMarkerSelect={selectMarker}
+            />
+          </Suspense>
+        </div>
         <aside className="journey-photo-list" aria-label={`${id} photo moments`}>
-          <div className="journey-story-map" aria-label="Journey route and photo markers">
-            <Suspense fallback={<div className="arcgis-map-loading">Loading journey map…</div>}>
-              <ArcGISCommunityMap
-                selectedActivities={[id]} selectedJourneyId={journey.route.layerId} showPictures
-                showMapContext={false} basemapChoice="original" onJourneys={setMapJourneys}
-                onCatalogStatus={setMapStatus} activeMarkerIds={activePhoto?.markerObjectIds}
-                onMarkerSelect={selectMarker}
-              />
-            </Suspense>
-          </div>
           {(mapStatus === 'error' || mapJourney?.photoAvailable === false || mapJourney?.geometryError)
             && <p role="alert">The journey map or its markers could not load.</p>}
           <div className="journey-photo-list-header"><span>PHOTO MOMENTS</span><span>{journey.photos.length}</span></div>
           <div className="journey-photo-list-scroll" ref={photoListRef}>
             {journey.photos.map((photo, index) => (
-              <button key={photo.filename} className={`journey-photo-item${activeFilename === photo.filename ? ' is-selected' : ''}`}
-                aria-pressed={activeFilename === photo.filename} disabled={!playerReady}
-                onClick={() => seekTo(photo.videoTimeSeconds, photo.filename)}>
-                <span className="journey-photo-marker" aria-hidden="true" />
-                <img src={photo.url} alt="" loading="lazy" />
-                <span className="journey-photo-copy">
-                  <strong>{String(index + 1).padStart(2, '0')} · {formatTime(photo.videoTimeSeconds)}</strong>
-                  <small>{photo.filename}</small>
-                </span>
-              </button>
+              <div className="journey-photo-entry" key={photo.filename}>
+                <button className={`journey-photo-item${activeFilename === photo.filename ? ' is-selected' : ''}`}
+                  aria-pressed={activeFilename === photo.filename} disabled={!playerReady}
+                  onClick={() => seekTo(photo.videoTimeSeconds, photo.filename)}>
+                  <span className="journey-photo-marker" aria-hidden="true" />
+                  <img src={photo.url} alt="" loading="lazy" />
+                  <span className="journey-photo-copy">
+                    <strong>{String(index + 1).padStart(2, '0')} · {formatTime(photo.videoTimeSeconds)}</strong>
+                    <small>{photo.filename}</small>
+                  </span>
+                </button>
+                <button type="button" className="journey-photo-expand" aria-label={`Expand photograph ${photo.filename}`}
+                  onClick={(event) => {
+                    lightboxTriggerRef.current = event.currentTarget;
+                    setLightboxIndex(index);
+                  }}>
+                  <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.3" aria-hidden="true">
+                    <path d="M6 2H2v4M2 2l5 5M10 14h4v-4m0 4L9 9" />
+                  </svg>
+                </button>
+              </div>
             ))}
           </div>
         </aside>
@@ -207,6 +255,24 @@ export default function StoryPage({ id, activity, activities, Brand, onBack }) {
           {playerError && <p role="alert" className="journey-player-error">{playerError}</p>}
         </div>
       </section>
+      {lightboxOpen && (
+        <div className="journey-lightbox" role="dialog" aria-modal="true" aria-labelledby="journey-lightbox-title" ref={lightboxRef}>
+          <div className="journey-lightbox-header">
+            <span id="journey-lightbox-title">{journey.photos[lightboxIndex].filename}</span>
+            <button type="button" ref={lightboxCloseRef} onClick={() => setLightboxIndex(null)} aria-label="Close photograph">CLOSE <span aria-hidden="true">×</span></button>
+          </div>
+          <div className="journey-lightbox-image">
+            <img src={journey.photos[lightboxIndex].url} alt={`Photograph ${lightboxIndex + 1}: ${journey.photos[lightboxIndex].filename}`} />
+          </div>
+          <div className="journey-lightbox-footer">
+            <button type="button" onClick={() => setLightboxIndex((index) => index - 1)}
+              disabled={lightboxIndex === 0} aria-label="Previous photograph"><span aria-hidden="true">←</span> PREV</button>
+            <span aria-live="polite">{String(lightboxIndex + 1).padStart(2, '0')} / {String(journey.photos.length).padStart(2, '0')}</span>
+            <button type="button" onClick={() => setLightboxIndex((index) => index + 1)}
+              disabled={lightboxIndex === journey.photos.length - 1} aria-label="Next photograph">NEXT <span aria-hidden="true">→</span></button>
+          </div>
+        </div>
+      )}
     </main>
   );
 }

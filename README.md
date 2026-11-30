@@ -14,13 +14,33 @@ The Community Archive and activity archives discover routes from the primary Arc
 
 The archive opens with all routes on the community map. Search and activity filters narrow the journey cards; choosing a card opens that journey's map and documented moments. The full-screen explorer has its own searchable list, activity filters, and basemap selector. Choosing a journey isolates its route and photo layer; returning to the archive retains its search and filter state. The map instance is shared between these views, and alternative appearances use only the basemap from their Web Maps. ArcGIS loading errors are shown in the affected view.
 
+Use **Movement View** to replace the basemap with a paper-toned visualization of the same routes. Toggle the heatmap, activity-colored traces, route hierarchy, and convergence points independently. Density counts distinct journeys near each sampled segment, not GPS fixes; hierarchy uses nearby segments with similar orientations. Convergence points approximate crossings and where shared corridors begin or end. The analysis uses a roughly 23-meter proximity at Bloomington and is an interpretation, not an exact intersection or travel-volume count. Explorer activity filters and journey selection also filter the analysis; archive card filters continue to affect only the cards. Locally shared routes are included when visible, and documented moments remain small markers. The view can also be used in the explorer and on journey details; **Map View** restores the selected basemap.
+
+Each activity archive also displays the community map filtered to that activity's routes and photo markers.
+
+Your Activity uses a demonstration profile and example case studies; its counts are examples, not real uploads. The personal atlas shows those example routes and markers, with activity filters and links to the featured journeys. Recently viewed journey pages are saved locally in the browser, while older activity-page visits remain separately labeled.
+
+### Import a Journey
+
+Import a GPX track or route (up to 20 MB) from the home navigation or Your Activity. Review the recorded geometry and date, choose a movement type, and add photographs or memories. JPEG EXIF GPS coordinates are placed automatically when available; other photos and memories can be placed or repositioned on the route map. The original GPX, geometry, and photos are stored in IndexedDB; journey metadata is stored in local storage. Saved entries can be reopened from Your Activity on the same browser and device. Clearing browser data removes them.
+
+Contributing is a **local simulation**, not public publishing or synchronization. The preview can remove a chosen number of recorded points from each end; inspect the result because point spacing varies and trimming alone cannot guarantee privacy. Trimmed contributions omit photographs and memories. Untrimmed contributions include placed photographs and their metadata. Editing the private journey does not change an existing contribution until a new preview is confirmed. ArcGIS map services require network access and may receive requests for the area being viewed. Strava, Garmin Connect, and Apple Health are concepts only and do not connect to accounts.
+
+### Connections
+
+The Connections page simulates Field Guide pairing, archive journey transfers, and Strava and Garmin Connect authorization and synchronization. No Bluetooth communication, account login, external authorization, automatic import, or actual data transfer takes place. Connection states, selected case-study journeys, preferences, and the recent activity log are stored in this browser's local storage. Preferences are prototypes and do not run background synchronization. Any future imports would be private by default; community contribution remains a separate action in Import a Journey.
+
+The Field Guide artwork is a labeled placeholder in `FieldGuideImage` in [`src/community/ConnectionComponents.jsx`](src/community/ConnectionComponents.jsx); replace it with device photography when available.
+
 ### Case-study asset audit
 
 [`src/community/caseStudyAssets.json`](src/community/caseStudyAssets.json) contains the audited case-study assets and verified timestamps from [`public/Photos/Data/calibrated-journey-assets.json`](public/Photos/Data/calibrated-journey-assets.json). Each entry contains the Vimeo URL, original ArcGIS route GeoJSON, marker features and attachments, and local photographs with EXIF GPS and DateTimeOriginal. ArcGIS marker geometry is in WGS84 (EPSG:4326); GeoJSON route coordinates are longitude, latitude, and any elevation supplied by the source. Photo-to-marker links are based on exact attachment filenames, not proximity. Marker records remain separate from photo coordinates.
 
 Photo capture times are local camera times; `utcOffset` is null where EXIF does not provide OffsetTimeOriginal. Journey pages use the verified video timestamps for the photos and live ArcGIS marker IDs. Playback highlights the most recent timestamp in video order; before the first timestamp no photo or marker is active. The live map and Vimeo player require network access. The snapshot must be refreshed when the source assets change.
 
-On interactive journey maps, the existing marker layer is drawn above the route with opaque white centers, the published activity-colored outlines, and a fixed symbol size across zoom levels. Selected markers use an outline-colored halo without tinting their centers. No route or marker geometry is changed.
+On interactive journey maps, the existing marker layer is drawn above the route with opaque white centers, the published activity-colored outlines, and a fixed symbol size across zoom levels. Selected markers appear above the other markers, slightly enlarged with white centers and a translucent activity-colored halo. No route or marker geometry is changed.
+
+Journey maps initially frame the full route and its markers. Use **Reset view** to return to that extent after zooming or panning.
 
 ### Internal timestamp calibration
 
@@ -38,6 +58,7 @@ We've already run this for you in the `Codespaces: server` terminal window below
 
 Runs the app in the development mode.\
 Open [http://localhost:3000/](http://localhost:3000/) in the built-in Simple Browser (`Cmd/Ctrl + Shift + P > Simple Browser: Show`) to view your running application.
+In Codespaces, you can also open the forwarded Application port (3000) from the Ports tab. The port is private, so sign in to GitHub if prompted.
 
 The page will reload automatically when you make changes.\
 You may also see any lint errors in the console.

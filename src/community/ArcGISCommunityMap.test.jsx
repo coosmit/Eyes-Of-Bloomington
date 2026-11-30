@@ -1,8 +1,15 @@
-import { render, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, expect, test, vi } from 'vitest';
+import Extent from '@arcgis/core/geometry/Extent';
 import ArcGISCommunityMap from './ArcGISCommunityMap';
 
-const mocks = vi.hoisted(() => ({ maps: [], views: [], basemaps: [], failMap: false }));
+const mocks = vi.hoisted(() => ({ maps: [], views: [], basemaps: [], failMap: false, delayedRoute: null }));
+
+vi.mock('@arcgis/core/Graphic', () => ({
+  default: class {
+    constructor(properties) { Object.assign(this, properties); }
+  },
+}));
 
 vi.mock('@arcgis/core/WebMap', () => ({
   default: class {
@@ -19,7 +26,10 @@ vi.mock('@arcgis/core/WebMap', () => ({
         id, title, visible: true,
         load: vi.fn().mockResolvedValue(),
         createQuery: () => ({}),
-        queryFeatures: vi.fn().mockResolvedValue({ features: [{ geometry: { type: 'polyline', paths: [[[0, 0], [1, 1]]] } }] }),
+        queryFeatures: vi.fn(() => mocks.delayedRoute?.id === id ? mocks.delayedRoute.promise : Promise.resolve({ features: [{ geometry: {
+          type: 'polyline', paths: [[[0, 0], [100, 50]]],
+          extent: new Extent({ xmin: 0, ymin: 0, xmax: 100, ymax: 50, spatialReference: { wkid: 3857 } }),
+        } }] })),
       });
       this.walk = makeRoute('1a20b19f26a-layer-66', 'Tracy Walk');
       this.other = makeRoute('other', 'Walk / Bailey / Another walk');
@@ -30,19 +40,40 @@ vi.mock('@arcgis/core/WebMap', () => ({
         id: '1a20b1a5356-layer-67', visible: true, minScale: 37481, load: vi.fn().mockResolvedValue(),
         renderer: {
           clone: () => ({
-            type: 'simple', symbol: { type: 'simple-marker', color: [255, 255, 255, 0.85], outline: { color: '#4e5894' } },
+            type: 'simple', symbol: {
+              type: 'simple-marker', color: [255, 255, 255, 0.85], size: 12,
+              outline: { color: { hex: '#4e5894', clone: () => ({ hex: '#4e5894' }) } },
+              clone() { return { ...this }; },
+            },
             visualVariables: [{ type: 'size' }],
           }),
         },
         objectIdField: 'OBJECTID', capabilities: { data: { supportsAttachment: true }, operations: { supportsQueryAttachments: true } },
         fields: [{ name: 'OBJECTID', type: 'oid' }, { name: 'note', alias: 'Observation', type: 'string' }],
         createQuery: () => ({}),
-        queryFeatures: vi.fn().mockResolvedValue({ features: [{ attributes: { OBJECTID: 1, note: 'A street' } }] }),
+        queryFeatures: vi.fn((query) => Promise.resolve({ features: query.objectIds
+          ? query.objectIds.map((id) => ({ geometry: { id }, attributes: { OBJECTID: id } }))
+          : query.returnGeometry
+            ? [{ geometry: { type: 'point', x: 150, y: 60 }, attributes: { OBJECTID: 1 } }]
+            : [{ attributes: { OBJECTID: 1, note: 'A street' } }] })),
         queryAttachments: vi.fn().mockResolvedValue({ 1: [{ url: '/photo.jpg', name: 'Photo', contentType: 'image/jpeg' }] }),
       };
       this.context = { id: 'map-context', visible: true };
       this.hiddenContext = { id: 'hidden-context', visible: false };
-      this.layers = [this.group, this.photo, this.context, this.hiddenContext];
+      this.run = makeRoute('1a20b1b7ca9-layer-68', 'Run / Oliver / Case study');
+      this.cycle = makeRoute('1a20b1d1511-layer-70', 'Bike / Don / Case study');
+      this.cycle.queryFeatures.mockResolvedValue({ features: [{ geometry: {
+        type: 'polyline', paths: [[[0, 0], [400, 80]]],
+        extent: new Extent({ xmin: 0, ymin: 0, xmax: 400, ymax: 80, spatialReference: { wkid: 3857 } }),
+      } }] });
+      this.runGroup = { id: 'run-group', title: 'Run', visible: true, layers: [this.run] };
+      this.cycleGroup = { id: 'cycle-group', title: 'Cycling', visible: true, layers: [this.cycle] };
+      this.run.parent = this.runGroup;
+      this.cycle.parent = this.cycleGroup;
+      this.runPhoto = { ...this.photo, id: '1a20b1bd1d0-layer-69',
+        queryFeatures: vi.fn().mockResolvedValue({ features: [{ geometry: { type: 'point', x: 100, y: 260 } }] }) };
+      this.cyclePhoto = { ...this.photo, id: '1a20b1d7d43-layer-71' };
+      this.layers = [this.group, this.photo, this.context, this.hiddenContext, this.runGroup, this.cycleGroup, this.runPhoto, this.cyclePhoto];
       this.layers.reorder = (layer, index) => {
         this.layers.splice(this.layers.indexOf(layer), 1);
         this.layers.splice(index, 0, layer);
@@ -50,7 +81,8 @@ vi.mock('@arcgis/core/WebMap', () => ({
       this.basemapBase = { id: 'basemap-base', visible: true };
       this.basemapReference = { id: 'basemap-reference', visible: true };
       this.hiddenBasemap = { id: 'hidden-basemap', visible: false };
-      this.allLayers = [this.basemapBase, this.group, this.walk, this.other, this.photo, this.context, this.hiddenContext, this.basemapReference, this.hiddenBasemap];
+      this.allLayers = [this.basemapBase, this.group, this.walk, this.other, this.photo, this.context, this.hiddenContext,
+        this.runGroup, this.run, this.cycleGroup, this.cycle, this.runPhoto, this.cyclePhoto, this.basemapReference, this.hiddenBasemap];
       this.basemap = { name: 'original' };
       mocks.maps.push(this);
     }
@@ -63,18 +95,19 @@ vi.mock('@arcgis/core/views/MapView', () => ({
     constructor({ map }) {
       this.map = map;
       this.extent = { clone: () => ({ initial: true }) };
+      this.spatialReference = { wkid: 3857 };
+      this.width = 311;
+      this.height = 298;
       this.ui = { remove: vi.fn() };
       this.goTo = vi.fn().mockResolvedValue();
+      this.whenLayerView = vi.fn().mockResolvedValue({});
       this.destroy = vi.fn(() => { this.map = null; });
       this.on = vi.fn((name, callback) => { this.click = callback; return { remove: vi.fn() }; });
       this.hitTest = vi.fn();
-      this.highlightHandle = { remove: vi.fn() };
-      this.layerView = { highlight: vi.fn(() => this.highlightHandle) };
-      this.whenLayerView = vi.fn().mockResolvedValue(this.layerView);
-      this.highlights = {
-        add: vi.fn((options) => { this.highlightOptions = options; return this.highlights; }),
-        find: vi.fn(() => this.highlightOptions),
-        remove: vi.fn(),
+      this.graphics = {
+        items: [],
+        addMany: vi.fn((items) => this.graphics.items.push(...items)),
+        removeMany: vi.fn((items) => { this.graphics.items = this.graphics.items.filter((item) => !items.includes(item)); }),
       };
       mocks.views.push(this);
     }
@@ -88,6 +121,105 @@ beforeEach(() => {
   mocks.views.length = 0;
   mocks.basemaps.length = 0;
   mocks.failMap = false;
+  mocks.delayedRoute = null;
+});
+
+test('draws and filters locally imported geometry on the existing map', async () => {
+  const props = {
+    selectedActivities: ['walking'], showPictures: true, basemapChoice: 'original',
+    onJourneys: vi.fn(), onCatalogStatus: vi.fn(),
+    importedRoutes: [{ id: 'local', activity: 'walking', paths: [[[-86.5, 39.1], [-86.6, 39.2]]] }],
+  };
+  const { rerender } = render(<ArcGISCommunityMap {...props} />);
+  await waitFor(() => expect(mocks.views[0]?.graphics.items).toHaveLength(1));
+  expect(mocks.views[0].graphics.items[0].geometry.paths).toEqual(props.importedRoutes[0].paths);
+  rerender(<ArcGISCommunityMap {...props} selectedActivities={['running']} />);
+  await waitFor(() => expect(mocks.views[0].graphics.items).toHaveLength(0));
+});
+
+test('movement view draws real filtered routes and restores the map and marker styling', async () => {
+  const props = {
+    selectedActivities: ['walking'], showPictures: true, basemapChoice: 'original',
+    onJourneys: vi.fn(), onCatalogStatus: vi.fn(), onBasemapChoice: vi.fn(),
+    importedRoutes: [{ id: 'local', activity: 'walking', paths: [[[-86.5, 39.1], [-86.6, 39.2]]] }],
+  };
+  const { rerender } = render(<ArcGISCommunityMap {...props} />);
+  await waitFor(() => expect(props.onJourneys).toHaveBeenCalledWith(expect.arrayContaining([expect.objectContaining({ id: 'other', preview: expect.any(Array) })])));
+  const map = mocks.maps[0];
+  const view = mocks.views[0];
+  const originalBasemap = map.basemap;
+  const originalRenderer = map.photo.renderer;
+  rerender(<ArcGISCommunityMap {...props} movementView />);
+  await waitFor(() => expect(view.graphics.items).toHaveLength(3));
+  expect(map.basemap).toBeNull();
+  expect(view.background).toEqual({ color: '#f3ede0' });
+  expect(map.walk.visible).toBe(false);
+  expect(map.context.visible).toBe(false);
+  expect(map.photo.visible).toBe(true);
+  expect(view.graphics.items[0].geometry.paths).toEqual([[[0, 0], [100, 50]]]);
+  expect(view.graphics.items[0].symbol.color).toEqual([78, 88, 148, 0.48]);
+  expect(view.graphics.items[2].geometry.paths).toEqual(props.importedRoutes[0].paths);
+  await waitFor(() => expect(map.photo.renderer.symbol.size).toBe(5));
+  rerender(<ArcGISCommunityMap {...props} movementView selectedJourneyId="other" />);
+  await waitFor(() => expect(view.graphics.items).toHaveLength(1));
+  expect(view.graphics.items[0].symbol.width).toBe(3);
+  rerender(<ArcGISCommunityMap {...props} />);
+  await waitFor(() => expect(map.basemap).toBe(originalBasemap));
+  expect(map.photo.renderer).toBe(originalRenderer);
+  expect(map.walk.visible).toBe(true);
+  expect(map.context.visible).toBe(true);
+  expect(view.graphics.items).toHaveLength(1);
+});
+
+test('movement layers render independently, combine, and follow activity and journey selection', async () => {
+  const props = {
+    selectedActivities: ['walking'], showPictures: true, basemapChoice: 'original', movementView: true,
+    onJourneys: vi.fn(), onCatalogStatus: vi.fn(), onBasemapChoice: vi.fn(),
+  };
+  const layers = { heatmap: true, traces: false, hierarchy: false, convergence: false };
+  const { rerender } = render(<ArcGISCommunityMap {...props} movementLayers={layers} />);
+  await waitFor(() => expect(props.onJourneys).toHaveBeenCalledWith(expect.arrayContaining([expect.objectContaining({ id: 'other', preview: expect.any(Array) })])));
+  const view = mocks.views[0];
+  const displayed = () => view.graphics.items.map((graphic) => graphic.attributes?.movementLayer);
+  await waitFor(() => expect(displayed()).toContain('heatmap'));
+  expect(new Set(displayed())).toEqual(new Set(['heatmap']));
+  const heat = view.graphics.items.find((graphic) => graphic.attributes.movementLayer === 'heatmap');
+  expect(heat.geometry.spatialReference.wkid).toBe(3857);
+
+  rerender(<ArcGISCommunityMap {...props} movementLayers={{ ...layers, heatmap: false, hierarchy: true }} />);
+  await waitFor(() => expect(new Set(displayed())).toEqual(new Set(['hierarchy'])));
+  expect(view.graphics.items.some((graphic) => graphic.symbol.width > 3)).toBe(true);
+  rerender(<ArcGISCommunityMap {...props} movementLayers={{ ...layers, heatmap: false, convergence: true }} />);
+  await waitFor(() => expect(new Set(displayed())).toEqual(new Set(['convergence'])));
+  expect(view.graphics.items.every((graphic) => graphic.geometry.type === 'point')).toBe(true);
+  rerender(<ArcGISCommunityMap {...props} movementLayers={{ heatmap: true, traces: true, hierarchy: true, convergence: true }} />);
+  await waitFor(() => expect(new Set(displayed())).toEqual(new Set(['heatmap', 'traces', 'hierarchy', 'convergence'])));
+  rerender(<ArcGISCommunityMap {...props} selectedActivities={[]} movementLayers={layers} />);
+  await waitFor(() => expect(view.graphics.items).toHaveLength(0));
+  rerender(<ArcGISCommunityMap {...props} selectedJourneyId="other" movementLayers={{ ...layers, heatmap: false, traces: true }} />);
+  await waitFor(() => expect(view.graphics.items).toHaveLength(1));
+  expect(view.graphics.items[0].attributes.journeyId).toBe('other');
+  expect(view.graphics.items[0].symbol.width).toBe(3);
+});
+
+test('waits for selected route geometry before showing aggregate movement', async () => {
+  let resolveRoute;
+  mocks.delayedRoute = { id: 'other', promise: new Promise((resolve) => { resolveRoute = resolve; }) };
+  const props = {
+    selectedActivities: ['walking'], showPictures: true, basemapChoice: 'original', movementView: true,
+    movementLayers: { heatmap: true, traces: true, hierarchy: true, convergence: true },
+    onJourneys: vi.fn(), onCatalogStatus: vi.fn(),
+  };
+  render(<ArcGISCommunityMap {...props} />);
+  expect((await screen.findByRole('status')).textContent).toContain('movement patterns are incomplete');
+  await waitFor(() => expect(mocks.views[0].graphics.items.some((item) => item.attributes?.movementLayer === 'traces')).toBe(true));
+  expect(mocks.views[0].graphics.items.every((item) => item.attributes?.movementLayer === 'traces')).toBe(true);
+  await act(async () => resolveRoute({ features: [{ geometry: {
+    type: 'polyline', paths: [[[0, 0], [100, 50]]],
+    extent: new Extent({ xmin: 0, ymin: 0, xmax: 100, ymax: 50, spatialReference: { wkid: 3857 } }),
+  } }] }));
+  await waitFor(() => expect(mocks.views[0].graphics.items.some((item) => item.attributes?.movementLayer === 'heatmap')).toBe(true));
+  expect(screen.queryByRole('status')).toBeNull();
 });
 
 test('filters nested routes, isolates selection with its photos, and retains the working basemap on failure', async () => {
@@ -148,6 +280,70 @@ test('preserves published map context and isolates the route in the detail view'
   expect(map.hiddenBasemap.visible).toBe(false);
 });
 
+test('filters all archive routes and photo layers by activity', async () => {
+  const props = {
+    selectedActivities: ['walking'], showPictures: true, basemapChoice: 'original',
+    onJourneys: vi.fn(), onCatalogStatus: vi.fn(),
+  };
+  const { rerender } = render(<ArcGISCommunityMap {...props} />);
+  await waitFor(() => expect(mocks.views).toHaveLength(1));
+  const map = mocks.maps[0];
+  await waitFor(() => expect(map.run.visible).toBe(false));
+  expect([map.walk.visible, map.other.visible, map.photo.visible, map.runPhoto.visible, map.cycle.visible, map.cyclePhoto.visible])
+    .toEqual([true, true, true, false, false, false]);
+  rerender(<ArcGISCommunityMap {...props} selectedActivities={['running']} />);
+  await waitFor(() => expect(map.run.visible).toBe(true));
+  expect([map.walk.visible, map.other.visible, map.photo.visible, map.runPhoto.visible, map.cycle.visible, map.cyclePhoto.visible])
+    .toEqual([false, false, false, true, false, false]);
+  rerender(<ArcGISCommunityMap {...props} selectedActivities={['cycling']} />);
+  await waitFor(() => expect(map.cycle.visible).toBe(true));
+  expect([map.walk.visible, map.other.visible, map.photo.visible, map.run.visible, map.runPhoto.visible, map.cyclePhoto.visible])
+    .toEqual([false, false, false, false, false, true]);
+});
+
+test('frames, styles, filters and selects routes in the personal atlas', async () => {
+  const onRouteSelect = vi.fn();
+  const props = {
+    personalAtlas: true, selectedActivities: ['walking', 'running', 'cycling'],
+    visibleJourneyIds: ['1a20b19f26a-layer-66', '1a20b1b7ca9-layer-68', '1a20b1d1511-layer-70'],
+    showPictures: true, basemapChoice: 'original', onJourneys: vi.fn(), onCatalogStatus: vi.fn(), onRouteSelect,
+  };
+  const { rerender, unmount } = render(<ArcGISCommunityMap {...props} />);
+  await waitFor(() => expect(mocks.views[0]?.goTo).toHaveBeenCalled());
+  const map = mocks.maps[0];
+  const view = mocks.views[0];
+  await waitFor(() => expect([map.photo.minScale, map.runPhoto.minScale, map.cyclePhoto.minScale]).toEqual([0, 0, 0]));
+  expect([map.photo.renderer.symbol.color, map.runPhoto.renderer.symbol.color, map.cyclePhoto.renderer.symbol.color])
+    .toEqual(['white', 'white', 'white']);
+  expect(map.layers.indexOf(map.photo)).toBeGreaterThan(map.layers.indexOf(map.group));
+  expect(map.layers.indexOf(map.runPhoto)).toBeGreaterThan(map.layers.indexOf(map.runGroup));
+  expect(map.layers.indexOf(map.cyclePhoto)).toBeGreaterThan(map.layers.indexOf(map.cycleGroup));
+  const extent = view.goTo.mock.calls[0][0];
+  expect(extent.xmin).toBeLessThan(0);
+  expect(extent.xmax).toBeGreaterThan(400);
+  expect(extent.ymax).toBeGreaterThan(260);
+  expect(view.popupEnabled).toBe(false);
+  view.hitTest.mockResolvedValue({ results: [{ type: 'graphic', graphic: { layer: map.run } }] });
+  await act(async () => { await view.click({}); });
+  expect(onRouteSelect).toHaveBeenCalledWith(map.run.id);
+  const fits = view.goTo.mock.calls.length;
+  rerender(<ArcGISCommunityMap {...props} selectedActivities={['walking']} />);
+  await waitFor(() => expect(view.goTo.mock.calls.length).toBeGreaterThan(fits));
+  expect(map.walk.visible).toBe(true);
+  expect(map.run.visible).toBe(false);
+  expect(map.cycle.visible).toBe(false);
+  expect(map.runPhoto.visible).toBe(false);
+  view.hitTest.mockResolvedValue({ results: [{ type: 'graphic', graphic: { layer: map.photo } }] });
+  await act(async () => { await view.click({}); });
+  expect(onRouteSelect).toHaveBeenLastCalledWith(map.walk.id);
+  rerender(<ArcGISCommunityMap {...props} selectedActivities={[]} />);
+  expect(map.walk.visible).toBe(false);
+  expect(map.photo.visible).toBe(false);
+  unmount();
+  expect(map.photo.minScale).toBe(37481);
+  expect(map.layers.indexOf(map.photo)).toBe(1);
+});
+
 test('reports a failed web map request without throwing', async () => {
   mocks.failMap = true;
   const onCatalogStatus = vi.fn();
@@ -170,7 +366,7 @@ test('reports failed moment requests without losing the selected route', async (
   expect(mocks.maps[0].walk.visible).toBe(true);
 });
 
-test('highlights selected marker IDs and reports clicks on the selected journey layer', async () => {
+test('draws selected markers above the layer and reports clicks on the selected journey layer', async () => {
   const onMarkerSelect = vi.fn();
   const props = {
     selectedActivities: ['walking'], showPictures: true, basemapChoice: 'original',
@@ -178,26 +374,113 @@ test('highlights selected marker IDs and reports clicks on the selected journey 
     onMarkerSelect, activeMarkerIds: [1],
   };
   const { rerender, unmount } = render(<ArcGISCommunityMap {...props} />);
-  await waitFor(() => expect(mocks.views[0]?.layerView.highlight).toHaveBeenCalledWith([1], { name: 'journey-moment' }));
+  await waitFor(() => expect(mocks.views[0]?.graphics.items).toHaveLength(2));
   const view = mocks.views[0];
   const layer = mocks.maps[0].photo;
   await waitFor(() => expect(layer.minScale).toBe(0));
   expect(mocks.maps[0].layers.at(-1)).toBe(layer);
   expect(layer.renderer.symbol.color).toBe('white');
-  expect(layer.renderer.symbol.outline.color).toBe('#4e5894');
+  expect(layer.renderer.symbol.outline.color.hex).toBe('#4e5894');
   expect(layer.renderer.visualVariables).toEqual([]);
-  expect(view.highlights.add).toHaveBeenCalledWith({
-    name: 'journey-moment', color: '#4e5894', haloOpacity: 1, fillOpacity: 0,
-  });
+  const [halo, marker] = view.graphics.items;
+  expect(halo.geometry).toEqual({ id: 1 });
+  expect(halo.symbol.color).toEqual({ hex: '#4e5894', a: 0.2 });
+  expect(halo.symbol.outline).toBeNull();
+  expect(halo.symbol.size).toBeCloseTo(20.4);
+  expect(marker.symbol.color).toBe('white');
+  expect(marker.symbol.outline.color.hex).toBe('#4e5894');
+  expect(marker.symbol.size).toBe(15);
+  expect(layer.queryFeatures).toHaveBeenCalledWith(expect.objectContaining({
+    objectIds: [1], returnGeometry: true, outSpatialReference: { wkid: 3857 },
+  }));
   view.hitTest.mockResolvedValue({ results: [{ type: 'graphic', graphic: { layer, attributes: { OBJECTID: 1 } } }] });
   await view.click({});
   expect(onMarkerSelect).toHaveBeenCalledWith(1);
   rerender(<ArcGISCommunityMap {...props} activeMarkerIds={[2]} />);
-  await waitFor(() => expect(view.layerView.highlight).toHaveBeenCalledWith([2], { name: 'journey-moment' }));
-  expect(view.highlightHandle.remove).toHaveBeenCalled();
+  await waitFor(() => expect(view.graphics.items[1]?.geometry).toEqual({ id: 2 }));
+  expect(view.graphics.items).toHaveLength(2);
+  expect(view.graphics.removeMany).toHaveBeenCalledWith([halo, marker]);
   unmount();
   expect(layer.minScale).toBe(37481);
   expect(mocks.maps[0].layers[1]).toBe(layer);
-  expect(view.highlights.remove).toHaveBeenCalled();
+  expect(view.graphics.items).toEqual([]);
+});
+
+test('does not draw an outdated selection after a newer marker is selected', async () => {
+  const props = {
+    selectedActivities: ['walking'], showPictures: true, basemapChoice: 'original',
+    selectedJourneyId: '1a20b19f26a-layer-66', onJourneys: vi.fn(), onCatalogStatus: vi.fn(),
+    onMarkerSelect: vi.fn(),
+  };
+  const { rerender } = render(<ArcGISCommunityMap {...props} />);
+  await waitFor(() => expect(mocks.maps[0]?.photo.minScale).toBe(0));
+  const layer = mocks.maps[0].photo;
+  let resolveFirst;
+  layer.queryFeatures.mockImplementation((query) => query.objectIds?.[0] === 1
+    ? new Promise((resolve) => { resolveFirst = resolve; })
+    : Promise.resolve({ features: [{ geometry: { id: 2 } }] }));
+  rerender(<ArcGISCommunityMap {...props} activeMarkerIds={[1]} />);
+  await waitFor(() => expect(resolveFirst).toBeDefined());
+  rerender(<ArcGISCommunityMap {...props} activeMarkerIds={[2]} />);
+  await waitFor(() => expect(mocks.views[0].graphics.items[1]?.geometry).toEqual({ id: 2 }));
+  await act(async () => { resolveFirst({ features: [{ geometry: { id: 1 } }] }); });
+  expect(mocks.views[0].graphics.items).toHaveLength(2);
+  expect(mocks.views[0].graphics.items[1].geometry).toEqual({ id: 2 });
+});
+
+test('frames the route and outlying markers once, and resets after manual navigation', async () => {
+  const props = {
+    selectedActivities: ['walking'], showPictures: true, basemapChoice: 'original',
+    selectedJourneyId: '1a20b19f26a-layer-66', onJourneys: vi.fn(), onCatalogStatus: vi.fn(),
+    onMarkerSelect: vi.fn(),
+  };
+  const { rerender } = render(<ArcGISCommunityMap {...props} />);
+  const reset = screen.getByRole('button', { name: 'Reset view' });
+  expect(reset.disabled).toBe(true);
+  await waitFor(() => expect(reset.disabled).toBe(false));
+  const view = mocks.views[0];
+  const map = mocks.maps[0];
+  expect(view.whenLayerView).toHaveBeenCalledWith(map.walk);
+  expect(view.whenLayerView).toHaveBeenCalledWith(map.photo);
+  const [extent, options] = view.goTo.mock.calls[0];
+  expect(options).toEqual({ animate: false });
+  expect(extent.xmin).toBeLessThan(0);
+  expect(extent.xmax).toBeGreaterThan(150);
+  expect(extent.ymin).toBeLessThan(0);
+  expect(extent.ymax).toBeGreaterThan(60);
+  const resolution = Math.max(extent.width / view.width, extent.height / view.height);
+  expect(Math.min((view.width - 150 / resolution) / 2, (view.height - 60 / resolution) / 2)).toBeGreaterThanOrEqual(24);
+  expect(map.photo.queryFeatures).toHaveBeenCalledWith(expect.objectContaining({
+    returnGeometry: true, outFields: ['OBJECTID'], outSpatialReference: extent.spatialReference,
+  }));
+  view.goTo.mockClear();
+  rerender(<ArcGISCommunityMap {...props} activeMarkerIds={[1]} />);
+  await waitFor(() => expect(view.graphics.items).toHaveLength(2));
+  expect(view.goTo).not.toHaveBeenCalled();
+  fireEvent.click(reset);
+  expect(view.goTo).toHaveBeenCalledTimes(1);
+  expect(view.goTo.mock.calls[0][0].toJSON()).toEqual(extent.toJSON());
+  expect(view.goTo.mock.calls[0][1]).toEqual({ animate: true });
+});
+
+test('reports missing marker geometry instead of fitting an incomplete extent', async () => {
+  const props = {
+    selectedActivities: ['walking'], showPictures: true, basemapChoice: 'original',
+    selectedJourneyId: null, onJourneys: vi.fn(), onCatalogStatus: vi.fn(), onMarkerSelect: vi.fn(),
+  };
+  const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+  const { rerender } = render(<ArcGISCommunityMap {...props} />);
+  await waitFor(() => expect(props.onJourneys).toHaveBeenCalledWith(
+    expect.arrayContaining([expect.objectContaining({ id: '1a20b19f26a-layer-66', preview: expect.any(Array) })]),
+  ));
+  const layer = mocks.maps[0].photo;
+  const queryFeatures = layer.queryFeatures.getMockImplementation();
+  layer.queryFeatures.mockImplementation((query) => query.returnGeometry && !query.objectIds
+    ? Promise.resolve({ features: [{ geometry: null }] })
+    : queryFeatures(query));
+  rerender(<ArcGISCommunityMap {...props} selectedJourneyId="1a20b19f26a-layer-66" />);
+  expect((await screen.findByRole('alert')).textContent).toContain('could not be framed');
+  expect(screen.getByRole('button', { name: 'Reset view' }).disabled).toBe(true);
+  log.mockRestore();
 });
 

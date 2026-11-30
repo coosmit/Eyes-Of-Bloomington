@@ -1,9 +1,15 @@
-import { Component, lazy, Suspense, useMemo, useState } from 'react';
+import { Component, lazy, Suspense, useEffect, useMemo, useState } from 'react';
 import RoutePreview from './RoutePreview';
 
 const ArcGISCommunityMap = lazy(() => import('./ArcGISCommunityMap'));
+const MOVEMENT_LAYERS = [
+  { id: 'heatmap', label: 'Heatmap', description: 'Nearby journeys / deeper tone' },
+  { id: 'traces', label: 'Traces', description: 'Individual activity-colored routes' },
+  { id: 'hierarchy', label: 'Route Hierarchy', description: 'Wider / shared direction' },
+  { id: 'convergence', label: 'Convergence Points', description: 'Approximate crossings and branches' },
+];
 
-class MapErrorBoundary extends Component {
+export class MapErrorBoundary extends Component {
   state = { failed: false };
 
   static getDerivedStateFromError() { return { failed: true }; }
@@ -20,7 +26,7 @@ class MapErrorBoundary extends Component {
   }
 }
 
-export default function CommunityArchivePage({ navigate, view, journeyId, Brand, activities, activityName }) {
+export default function CommunityArchivePage({ navigate, view, journeyId, Brand, activities, activityName, onJourneyView, imports = [] }) {
   const allActivities = useMemo(() => activities.map(({ id }) => id), [activities]);
   const [archiveActivity, setArchiveActivity] = useState('all');
   const [archiveSearch, setArchiveSearch] = useState('');
@@ -28,11 +34,16 @@ export default function CommunityArchivePage({ navigate, view, journeyId, Brand,
   const [explorerSearch, setExplorerSearch] = useState('');
   const [sidebarOpen, setSidebarOpen] = useState(true);
   const [basemapChoice, setBasemapChoice] = useState('original');
+  const [visualization, setVisualization] = useState('map');
+  const [movementLayers, setMovementLayers] = useState({ heatmap: true, traces: true, hierarchy: false, convergence: false });
   const [journeys, setJourneys] = useState([]);
   const [catalogStatus, setCatalogStatus] = useState('loading');
   const [momentData, setMomentData] = useState({ journeyId: null, status: 'idle', moments: [] });
   const selectedJourneyId = view === 'archive' ? null : (journeys.find((journey) => encodeURIComponent(journey.id) === journeyId)?.id || journeyId);
   const selectedJourney = journeys.find((journey) => journey.id === selectedJourneyId);
+  useEffect(() => {
+    if (selectedJourney) onJourneyView?.(selectedJourney);
+  }, [onJourneyView, selectedJourney?.id, selectedJourney?.title, selectedJourney?.person, selectedJourney?.activity, selectedJourney?.isCaseStudy, selectedJourney?.preview]);
   const matchesSearch = (journey, search) => `${journey.person} ${journey.title}`.toLowerCase().includes(search.trim().toLowerCase());
   const archiveEntries = journeys.filter((journey) =>
     (archiveActivity === 'all' || journey.activity === archiveActivity) && matchesSearch(journey, archiveSearch))
@@ -41,6 +52,7 @@ export default function CommunityArchivePage({ navigate, view, journeyId, Brand,
     explorerActivities.includes(journey.activity) && matchesSearch(journey, explorerSearch));
   const selectedMoments = momentData.journeyId === selectedJourneyId ? momentData : { status: 'loading', moments: [] };
   const openJourney = (id, destination) => navigate(`/community/${destination}/${encodeURIComponent(id)}`);
+  const importedRoutes = useMemo(() => view === 'detail' ? [] : imports.filter((entry) => entry.shared).map((entry) => ({ ...entry.shared, id: entry.id })), [view, imports]);
 
   return (
     <main className={`community-page community-page--${view}`}>
@@ -64,7 +76,26 @@ export default function CommunityArchivePage({ navigate, view, journeyId, Brand,
               <span>BLOOMINGTON, IN / ROUTES &amp; STORIES</span>
             </div>
           )}
-          <div className="community-map archive-map" aria-label="Community route map">
+          <div className={`archive-map-toolbar${view !== 'archive' ? ' archive-map-toolbar--floating' : ''}`}>
+            <div className="archive-view-toggle" role="group" aria-label="Visualization mode">
+              <button type="button" aria-pressed={visualization === 'map'} onClick={() => setVisualization('map')}>Map View</button>
+              <button type="button" aria-pressed={visualization === 'movement'} onClick={() => setVisualization('movement')}>Movement View</button>
+            </div>
+            {visualization === 'movement' && <p>Bloomington reimagined through collective movement.</p>}
+          </div>
+          {visualization === 'movement' && (
+            <fieldset className={`movement-layer-controls${view !== 'archive' ? ' movement-layer-controls--floating' : ''}`}>
+              <legend>Movement layers</legend>
+              {MOVEMENT_LAYERS.map(({ id, label, description }) => (
+                <label key={id}>
+                  <input type="checkbox" checked={movementLayers[id]} onChange={() => setMovementLayers((current) => ({ ...current, [id]: !current[id] }))} />
+                  <span><strong>{label}</strong><small>{description}</small></span>
+                </label>
+              ))}
+              <p>Approximate proximity: 23 m. Small dots mark memories.</p>
+            </fieldset>
+          )}
+          <div className={`community-map archive-map archive-map--${visualization}`} aria-label="Community route map">
             <MapErrorBoundary onError={() => setCatalogStatus('error')}>
               <Suspense fallback={<div className="arcgis-map-loading">Loading community map…</div>}>
                 <ArcGISCommunityMap
@@ -72,11 +103,14 @@ export default function CommunityArchivePage({ navigate, view, journeyId, Brand,
                   showPictures={view !== 'detail'}
                   showMapContext={view === 'detail'}
                   basemapChoice={basemapChoice}
+                  movementView={visualization === 'movement'}
+                  movementLayers={movementLayers}
                   onBasemapChoice={setBasemapChoice}
                   selectedJourneyId={selectedJourneyId}
                   onJourneys={setJourneys}
                   onCatalogStatus={setCatalogStatus}
                   onMoments={setMomentData}
+                  importedRoutes={importedRoutes}
                 />
               </Suspense>
             </MapErrorBoundary>
@@ -122,6 +156,11 @@ export default function CommunityArchivePage({ navigate, view, journeyId, Brand,
             {catalogStatus === 'error' && <p role="alert">The journey archive could not load.</p>}
             {catalogStatus === 'ready' && !archiveEntries.length && <p>No journeys match your search and filters.</p>}
             <div className="journey-grid">
+              {imports.filter((entry) => entry.shared && (archiveActivity === 'all' || archiveActivity === entry.shared.activity) && entry.shared.name.toLowerCase().includes(archiveSearch.trim().toLowerCase())).map((entry) => (
+                <button className="community-card atlas-journey-card local-community-card" key={entry.id} onClick={() => navigate(`/community/local/${entry.id}`)}>
+                  <span className="community-card-copy"><span className="atlas-card-type">LOCALLY SIMULATED CONTRIBUTION</span><strong>{entry.shared.name}</strong><small>{activityName(entry.shared.activity)} · This device only</small></span>
+                </button>
+              ))}
               {archiveEntries.map((entry) => (
                 <button className="community-card atlas-journey-card" key={entry.id} onClick={() => openJourney(entry.id, 'journey')}>
                   <RoutePreview journey={entry} />
@@ -153,9 +192,10 @@ export default function CommunityArchivePage({ navigate, view, journeyId, Brand,
                 <>
                   <p className="archive-kicker">THE COMMUNITY ATLAS</p><h2>Explore the map</h2>
                   <label className="explorer-label" htmlFor="community-basemap">MAP APPEARANCE</label>
-                  <select id="community-basemap" value={basemapChoice} onChange={(event) => setBasemapChoice(event.target.value)}>
+                  <select id="community-basemap" value={basemapChoice} disabled={visualization === 'movement'} onChange={(event) => setBasemapChoice(event.target.value)}>
                     <option value="original">Original</option><option value="topographic">Topographic</option><option value="imagery">Imagery Hybrid</option>
                   </select>
+                  {visualization === 'movement' && <p className="explorer-basemap-note">Basemap options are available in Map View.</p>}
                   <fieldset className="explorer-filters"><legend>ACTIVITY</legend>
                     {activities.map((activity) => <label key={activity.id}><input type="checkbox" checked={explorerActivities.includes(activity.id)} onChange={() => setExplorerActivities((current) => current.includes(activity.id) ? current.filter((id) => id !== activity.id) : [...current, activity.id])} /><i style={{ background: activity.color }} />{activityName(activity.id)}</label>)}
                   </fieldset>
