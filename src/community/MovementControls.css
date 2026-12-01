@@ -1,0 +1,67 @@
+/* Movement View controls live in the archive sidebar; the stage keeps the standard layout elsewhere. */
+.archive-map-stage { display: contents; }
+.archive-map-stage--with-controls { display: grid; grid-template-columns: 320px minmax(0, 1fr); gap: 0; margin-top: 14px; align-items: stretch; }
+.archive-workspace--archive .archive-map-stage--with-controls .archive-map { margin-top: 0; min-width: 0; }
+.archive-map-stage--with-controls .explorer-sidebar { grid-area: auto; color: var(--ink); height: 75svh; border: 0; border-right: 1px solid var(--line); }
+
+.movement-controls { display: grid; gap: 0; color: var(--ink); }
+.movement-controls fieldset { min-width: 0; margin: 0; padding: 0; border: 0; }
+.movement-controls legend, .movement-controls .explorer-label { display: block; margin: 20px 0 8px; padding: 0; color: #777e74; font: 10px var(--mono); letter-spacing: .08em; text-transform: uppercase; }
+.movement-controls .explorer-label { margin-top: 20px; }
+.movement-layer-row { display: grid; gap: 7px; padding: 9px 0; border-top: 1px solid var(--line); }
+.movement-layer-row label { display: flex; align-items: flex-start; gap: 9px; cursor: pointer; }
+.movement-layer-row > label input { margin: 2px 0 0; accent-color: var(--ink); }
+.movement-layer-row label span { display: grid; gap: 3px; }
+.movement-layer-row strong { font-size: 12px; font-weight: 500; }
+.movement-layer-row small { color: #777e74; font-size: 10px; line-height: 1.35; }
+.movement-layer-row label.movement-intensity { display: grid; grid-template-columns: auto minmax(0, 1fr) 36px; align-items: center; gap: 8px; margin-left: 24px; cursor: default; }
+.movement-intensity span { color: #777e74; font: 9px var(--mono); letter-spacing: .08em; text-transform: uppercase; }
+.movement-intensity output, .movement-threshold output { color: var(--ink); font: 10px var(--mono); text-align: right; }
+.movement-controls input[type="range"] { width: 100%; min-width: 0; accent-color: var(--ink); }
+.movement-controls select { width: 100%; height: 38px; border: 1px solid var(--line); background: #fff; padding: 0 11px; color: var(--ink); font-size: 12px; }
+.movement-threshold-input { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 10px; }
+.movement-threshold output { min-width: 62px; }
+.movement-threshold p, .movement-method, .movement-summary { margin: 6px 0 0; color: #777e74; font-size: 10px; line-height: 1.45; }
+.movement-summary { margin-top: 14px; color: var(--ink); font: 10px var(--mono); letter-spacing: .04em; }
+.movement-reset { margin-top: 22px; border: 1px solid var(--ink); background: transparent; padding: 11px 14px; color: var(--ink); font-size: 12px; cursor: pointer; }
+.movement-reset:hover, .movement-reset:focus-visible { background: var(--ink); color: #f4f1e8; }
+.movement-legend { display: grid; gap: 7px; margin-top: 20px; padding-top: 14px; border-top: 1px solid var(--line); font-size: 10px; }
+.movement-legend span { display: flex; align-items: center; gap: 9px; }
+.movement-legend i { flex: 0 0 auto; display: inline-block; width: 12px; height: 12px; }
+.movement-legend-node { border: 1.6px solid #48403d; border-radius: 50%; background: rgba(243,237,224,.9); box-shadow: 0 0 0 3px rgba(243,237,224,.7), 0 0 0 4px rgba(72,64,61,.45); }
+.movement-method { margin-top: 12px; }
+
+.movement-selection { margin: 20px 0 4px; padding: 14px; border: 1px solid var(--ink); background: rgba(255,255,255,.55); }
+.movement-selection-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }
+.movement-selection-heading .archive-kicker { margin: 0 0 8px; color: var(--ink); }
+.movement-selection-heading button { border: 0; background: transparent; padding: 0 4px; font-size: 18px; line-height: 1; cursor: pointer; }
+.movement-selection-mix { display: flex; flex-wrap: wrap; gap: 4px 12px; margin: 0 0 10px; font-size: 11px; }
+.movement-selection-mix span, .movement-activity-filters label { display: inline-flex; align-items: center; gap: 6px; }
+.movement-selection-mix i, .movement-journeys i { width: 9px; height: 9px; flex: 0 0 auto; border-radius: 50%; }
+.movement-journeys { display: grid; gap: 0; margin: 0; padding: 0; list-style: none; }
+.movement-journeys li { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 9px; padding: 8px 0; border-top: 1px solid var(--line); }
+.movement-journeys span { display: grid; gap: 2px; min-width: 0; }
+.movement-journeys strong { font-size: 12px; font-weight: 500; overflow-wrap: anywhere; }
+.movement-journeys small { color: #777e74; font-size: 10px; }
+.movement-journeys button { border: 1px solid var(--ink); background: transparent; padding: 5px 8px; font-size: 10px; cursor: pointer; }
+.movement-journeys button[aria-pressed="true"] { background: var(--ink); color: #f4f1e8; }
+.movement-memories { margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--ink); }
+.movement-memories h3 { margin: 0 0 8px; font: 10px var(--mono); letter-spacing: .08em; text-transform: uppercase; }
+.movement-memories p { margin: 0 0 6px; font-size: 11px; line-height: 1.45; }
+.movement-memories article { margin-top: 10px; }
+.movement-memories img { display: block; width: 100%; max-height: 180px; object-fit: cover; margin-bottom: 6px; }
+
+@media (max-width: 900px) {
+  .archive-map-stage--with-controls { grid-template-columns: minmax(0, 1fr); }
+  .archive-map-stage--with-controls .explorer-sidebar { height: auto; max-height: 60svh; border-right: 0; border-bottom: 1px solid var(--line); }
+}
+
+/* The journey story panel is dark, so the controls invert there. */
+.journey-story-panel .movement-controls { margin-bottom: 18px; padding-bottom: 6px; color: #f4f1e8; border-bottom: 1px solid rgba(244,241,232,.25); }
+.journey-story-panel .movement-controls legend, .journey-story-panel .movement-layer-row small, .journey-story-panel .movement-intensity span,
+.journey-story-panel .movement-summary, .journey-story-panel .movement-legend { color: #b6bdb2; }
+.journey-story-panel .movement-layer-row, .journey-story-panel .movement-legend { border-color: rgba(244,241,232,.25); }
+.journey-story-panel .movement-layer-row > label input, .journey-story-panel .movement-controls input[type="range"] { accent-color: #e2d489; }
+.journey-story-panel .movement-intensity output { color: #f4f1e8; }
+.journey-story-panel .movement-reset { border-color: rgba(244,241,232,.65); color: #f4f1e8; }
+.journey-story-panel .movement-reset:hover, .journey-story-panel .movement-reset:focus-visible { background: #f4f1e8; color: #393230; }

@@ -2,6 +2,7 @@ import { lazy, Suspense, useState } from 'react';
 import assets from './caseStudyAssets.json';
 import { previewPaths } from './journeys';
 import RoutePreview from './RoutePreview';
+import Arrow from './Arrow';
 import { MapErrorBoundary } from './CommunityArchivePage';
 import './ImportJourney.css';
 
@@ -85,7 +86,7 @@ export default function YourActivityPage({
             {imports.map((journey) => <a className="personal-contribution imported-contribution" href={`#/import/${journey.id}`} key={journey.id}>
               <span className="personal-contribution-meta" style={{ '--personal-accent': activityFor(journey.activity)?.color }}>
                 <span>{journey.activity} · SAVED ON THIS DEVICE{journey.shared ? ' · LOCALLY CONTRIBUTED' : ' · PRIVATE'}</span>
-                <strong>{journey.name}</strong><small>{journey.date || 'Date not specified'}</small><span className="personal-contribution-link">EDIT JOURNEY ↗</span>
+                <strong>{journey.name}</strong><small>{journey.date || 'Date not specified'}</small><span className="personal-contribution-link">EDIT JOURNEY <Arrow /></span>
               </span>
             </a>)}
             {examples.map((journey) => {
@@ -99,7 +100,7 @@ export default function YourActivityPage({
                     <span>{activity.label} · EXAMPLE</span>
                     <strong>{journey.title}</strong>
                     <small>{journey.person} · {photoDate(journey.photos[0]?.capturedAtLocal)}</small>
-                    <span className="personal-contribution-link">REVISIT JOURNEY <span aria-hidden="true">↗</span></span>
+                    <span className="personal-contribution-link">REVISIT JOURNEY <Arrow /></span>
                   </span>
                 </a>
               );
@@ -145,7 +146,7 @@ export default function YourActivityPage({
               {selectedExample && (
                 <p><strong>{selectedExample.title}</strong> · {selectedExample.person} · {activityFor(selectedExample.activity).label}
                   {' '}<a href={`#/${selectedExample.activity}/story`}
-                    onClick={(event) => openLink(event, `/${selectedExample.activity}/story`, navigate)}>View journey ↗</a>
+                    onClick={(event) => openLink(event, `/${selectedExample.activity}/story`, navigate)}>View journey <Arrow /></a>
                 </p>
               )}
               {selectedActivities.length === 0 && <p>Select an activity to display its route.</p>}
@@ -163,7 +164,7 @@ export default function YourActivityPage({
           {history.length === 0 ? (
             <div className="personal-empty">
               <p>Journeys you explore will appear here.</p>
-              <a href="#/community" onClick={(event) => openLink(event, '/community', navigate)}>Explore the community archive <span aria-hidden="true">↗</span></a>
+              <a href="#/community" onClick={(event) => openLink(event, '/community', navigate)}>Explore the community archive <Arrow /></a>
             </div>
           ) : (
             <ol className="personal-history-list">
@@ -182,7 +183,7 @@ export default function YourActivityPage({
                     <span className="personal-history-date">
                       {new Intl.DateTimeFormat(undefined, { dateStyle: 'medium' }).format(new Date(entry.visitedAt))}
                     </span>
-                    <span className="personal-route-arrow" aria-hidden="true">↗</span>
+                    <span className="personal-route-arrow"><Arrow /></span>
                   </a>
                 </li>
               ))}
@@ -196,7 +197,7 @@ export default function YourActivityPage({
               <div className="personal-earlier-links">
                 {activities.filter((activity) => activityHistory.some((entry) => entry.id === activity.id)).map((activity) => (
                   <a key={activity.id} href={`#/${activity.id}`} onClick={(event) => openLink(event, `/${activity.id}`, navigate)}>
-                    <span style={{ background: activity.color }} />{activity.label} <span aria-hidden="true">↗</span>
+                    <span style={{ background: activity.color }} />{activity.label} <Arrow />
                   </a>
                 ))}
               </div>

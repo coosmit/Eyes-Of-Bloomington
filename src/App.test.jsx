@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import App from './App';
 
 vi.mock('./community/TimestampCalibrationPage', () => ({
@@ -48,6 +48,7 @@ vi.mock('@arcgis/core/WebMap', () => ({
 
 beforeEach(() => {
   window.localStorage.clear();
+  window.sessionStorage.clear();
   vi.spyOn(window, 'scrollTo').mockImplementation(() => {});
   vi.spyOn(HTMLMediaElement.prototype, 'pause').mockImplementation(() => {});
 });
@@ -68,6 +69,14 @@ test('offers walking, running, and cycling from the homepage', () => {
   expect(document.querySelector('.atlas-activity-card:nth-child(3)')).not.toBeNull();
 });
 
+test('uses font-independent decorative arrows for homepage links and activities', () => {
+  window.location.hash = '#/';
+  render(<App />);
+  const arrow = screen.getByRole('link', { name: 'YOUR ACTIVITY' }).querySelector('svg.inline-arrow');
+  expect(arrow?.getAttribute('aria-hidden')).toBe('true');
+  expect(screen.getByRole('button', { name: 'Explore Walking' }).querySelector('svg.inline-arrow')).not.toBeNull();
+});
+
 test.each([
   ['Walking', 'circle', '#4E5894'],
   ['Running', 'rect', '#E76D6F'],
@@ -76,8 +85,8 @@ test.each([
   window.location.hash = '#/';
   render(<App />);
   const card = screen.getByRole('button', { name: `Explore ${label}` });
-  expect(card.querySelector(`svg ${shape}`)).not.toBeNull();
-  expect(card.querySelector('svg').getAttribute('fill')).toBe(color);
+  expect(card.querySelector(`.atlas-card-shape svg ${shape}`)).not.toBeNull();
+  expect(card.querySelector('.atlas-card-shape svg').getAttribute('fill')).toBe(color);
   expect(card.querySelector('img')).toBeNull();
 });
 
@@ -114,6 +123,58 @@ test('opens the community archive from the primary navigation', async () => {
   window.dispatchEvent(new HashChangeEvent('hashchange'));
 
   expect(await screen.findByRole('heading', { name: 'Community Archive' })).toBeDefined();
+});
+
+test('highlights Start Here only on the first visit in a session', () => {
+  window.location.hash = '#/';
+  const firstVisit = render(<App />);
+  const startHere = screen.getByRole('link', { name: 'START HERE' });
+  expect(startHere.classList.contains('atlas-start-glow')).toBe(true);
+  expect(screen.getByRole('link', { name: 'ARCHIVE' }).classList.contains('atlas-start-glow')).toBe(false);
+  firstVisit.unmount();
+
+  render(<App />);
+  expect(screen.getByRole('link', { name: 'START HERE' }).classList.contains('atlas-start-glow')).toBe(false);
+});
+
+test('opens the About page with the shared navigation, ticker, and directory destinations', async () => {
+  window.location.hash = '#/';
+  render(<App />);
+  const nav = within(screen.getByRole('navigation', { name: 'Primary navigation' }));
+  expect(nav.getAllByRole('link').slice(0, 2).map((link) => link.textContent)).toEqual(['START HERE', 'ARCHIVE']);
+  expect(nav.getByRole('link', { name: 'START HERE' }).getAttribute('href')).toBe('#/about');
+  fireEvent.click(nav.getByRole('link', { name: 'START HERE' }));
+  await screen.findByRole('heading', { name: /a city is more than a map/i });
+  expect(await screen.findByRole('heading', { name: /one city\.\s*many perspectives\./i })).toBeDefined();
+  expect(screen.getByRole('region', { name: 'City ticker' })).toBeDefined();
+  expect(screen.getByRole('link', { name: 'START HERE' }).getAttribute('aria-current')).toBe('page');
+  const directory = within(document.querySelector('.about-directory'));
+  for (const [title, path] of [
+    ['Explore a Journey', '#/walking'],
+    ['Discover the Archive', '#/community'],
+    ['Movement View', '#/community/explorer?view=movement'],
+    ['Connections', '#/connections'],
+    ['Import a Journey', '#/import'],
+    ['My Activity', '#/your-activity'],
+  ]) {
+    expect(directory.getByRole('link', { name: new RegExp(title, 'i') }).getAttribute('href')).toBe(path);
+  }
+  expect(screen.getByText('Connections and synchronization are simulated.')).toBeDefined();
+  expect(screen.getByText('Imports and contributions stay on this device.')).toBeDefined();
+  expect(screen.getByRole('link', { name: /Explore the Archive/ }).getAttribute('href')).toBe('#/community');
+  expect(screen.getByRole('link', { name: /Add Your Journey/ }).getAttribute('href')).toBe('#/import');
+  expect(screen.getByText('Designed and researched by Cooper Smith')).toBeDefined();
+  fireEvent.click(directory.getByRole('link', { name: /Movement View/ }));
+  expect((await screen.findByRole('button', { name: 'Movement View' })).getAttribute('aria-pressed')).toBe('true');
+});
+
+test('opens a direct Movement View link in the existing explorer', async () => {
+  window.location.hash = '#/community/explorer?view=movement';
+  render(<App />);
+  expect(await screen.findByLabelText('Community explorer')).toBeDefined();
+  expect(screen.getByRole('button', { name: 'Movement View' }).getAttribute('aria-pressed')).toBe('true');
+  fireEvent.click(screen.getByRole('button', { name: 'Map View' }));
+  expect(screen.getByRole('button', { name: 'Map View' }).getAttribute('aria-pressed')).toBe('true');
 });
 
 test('opens Connections from the primary navigation', async () => {

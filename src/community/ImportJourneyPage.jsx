@@ -2,6 +2,7 @@ import { lazy, Suspense, useState } from 'react';
 import { parseGPX } from './gpx';
 import { nearestRoutePoint } from './importGeometry';
 import JourneyMoments from './JourneyMoments';
+import Arrow from './Arrow';
 import ShareJourney from './ShareJourney';
 import './ImportJourney.css';
 
@@ -55,7 +56,7 @@ export default function ImportJourneyPage({ Brand, existing, onSave, loading, lo
   }
 
   return <main className="import-page">
-    <header className="page-header"><Brand /><nav className="import-header-nav"><a href="#/connections">CONNECTIONS</a><a href="#/import" aria-current="page">＋ IMPORT A JOURNEY</a><a href="#/your-activity">YOUR ACTIVITY ↗</a></nav></header>
+    <header className="page-header"><Brand /><nav className="import-header-nav"><a href="#/connections">CONNECTIONS</a><a href="#/import" aria-current="page">＋ IMPORT A JOURNEY</a><a href="#/your-activity">YOUR ACTIVITY <Arrow /></a></nav></header>
     <div className="import-content">
       <ol className="import-steps" aria-label="Import progress">
         {['Import', 'Review', 'Personalize', 'Save & Share'].map((label, index) => <li key={label} className={index === step ? 'is-current' : ''} aria-current={index === step ? 'step' : undefined}><span>0{index + 1}</span> {label}</li>)}
@@ -79,7 +80,7 @@ export default function ImportJourneyPage({ Brand, existing, onSave, loading, lo
             <fieldset><legend>Movement type</legend><div className="import-movement">{Object.entries(IMPORT_COLORS).map(([id, color]) => <label key={id}><input type="radio" name="movement" checked={journey.activity === id} onChange={() => setJourney({ ...journey, activity: id })} /><i className={`import-shape import-shape--${id}`} style={{ background: color }} />{id}</label>)}</div></fieldset>
             {step >= 2 && <JourneyMoments markers={journey.markers} onChange={(update) => setJourney((current) => ({ ...current, markers: typeof update === 'function' ? update(current.markers) : update }))} placing={placing} onPlace={setPlacing} />}
             {step === 3 && <div className="import-save"><p>Save privately on this device, or preview a simulated community contribution. Nothing is published online. Map services may receive requests for the area displayed.</p>{journey.shared && <p>Your existing local contribution remains unchanged until you confirm a new preview.</p>}<button className="import-button" type="button" disabled={busy || Boolean(loadError)} onClick={() => save()}>Save to My Activity</button><button className="import-outline-button" type="button" disabled={busy || Boolean(loadError)} onClick={() => { if (!journey.name.trim()) { setError('Please enter a journey name before sharing.'); return; } setSharing(true); setError(''); }}>Contribute to the Atlas</button></div>}
-            <div className="import-actions">{step > 1 && <button className="import-outline-button" type="button" onClick={() => { setStep(step - 1); setPlacing(null); }}>Back</button>}{step < 3 && <button className="import-button" type="button" onClick={() => setStep(step + 1)}>Continue to {step === 1 ? 'personalize' : 'save & share'} →</button>}</div>
+            <div className="import-actions">{step > 1 && <button className="import-outline-button" type="button" onClick={() => { setStep(step - 1); setPlacing(null); }}>Back</button>}{step < 3 && <button className="import-button" type="button" onClick={() => setStep(step + 1)}>Continue to {step === 1 ? 'personalize' : 'save & share'} <Arrow direction="right" /></button>}</div>
           </section></div>
         {error && <p className="import-error" role="alert">{error}</p>}
       </>}

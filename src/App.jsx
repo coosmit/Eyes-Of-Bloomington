@@ -1,6 +1,7 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from 'react';
 import './App.css';
 import CityTicker from './community/CityTicker';
+import Arrow from './community/Arrow';
 import CommunityArchivePage, { MapErrorBoundary } from './community/CommunityArchivePage';
 import { loadImports, saveImport } from './community/importStorage';
 
@@ -11,6 +12,7 @@ const YourActivityPage = lazy(() => import('./community/YourActivityPage'));
 const ImportJourneyPage = lazy(() => import('./community/ImportJourneyPage'));
 const LocalJourneyPage = lazy(() => import('./community/LocalJourneyPage'));
 const ConnectionsPage = lazy(() => import('./community/ConnectionsPage'));
+const AboutPage = lazy(() => import('./community/AboutPage'));
 const TimestampCalibrationPage = import.meta.env.DEV
   ? lazy(() => import('./community/TimestampCalibrationPage'))
   : null;
@@ -144,7 +146,8 @@ function App() {
     window.scrollTo(0, 0);
   };
 
-  const parts = route.split('/').filter(Boolean);
+  const [routePath, routeQuery = ''] = route.split('?');
+  const parts = routePath.split('/').filter(Boolean);
   const activityId = parts[0];
   const activity = activityCopy[parts[0]];
 
@@ -226,7 +229,7 @@ function App() {
     return <Suspense fallback={<p>Loading contribution…</p>}><LocalJourneyPage entry={entry} loading={imports.loading} error={imports.error} Brand={Brand} /></Suspense>;
   }
   if (parts[0] === 'community') {
-    return <CommunityArchivePage navigate={navigate} view={parts[1] === 'explorer' ? 'explorer' : parts[1] === 'journey' ? 'detail' : 'archive'} journeyId={parts[2] || null} Brand={Brand} activities={activities} activityName={activityName} onJourneyView={recordCommunityJourney} imports={imports.entries} />;
+    return <CommunityArchivePage navigate={navigate} view={parts[1] === 'explorer' ? 'explorer' : parts[1] === 'journey' ? 'detail' : 'archive'} journeyId={parts[2] || null} Brand={Brand} activities={activities} activityName={activityName} onJourneyView={recordCommunityJourney} imports={imports.entries} openMovement={new URLSearchParams(routeQuery).get('view') === 'movement'} />;
   }
   if (parts[0] === 'your-activity') {
     return (
@@ -245,6 +248,9 @@ function App() {
   }
   if (parts[0] === 'connections') {
     return <Suspense fallback={<p>Loading connections…</p>}><ConnectionsPage Brand={Brand} /></Suspense>;
+  }
+  if (parts[0] === 'about') {
+    return <Suspense fallback={<p>Loading about…</p>}><AboutPage navigate={navigate} header={<AtlasSiteHeader navigate={navigate} imports={imports.entries} current="about" />} /></Suspense>;
   }
   if (parts[1] === 'story' && activity) {
     return <Suspense fallback={<p>Loading journey…</p>}><StoryPage key={parts[0]} id={parts[0]} activity={activity} activities={activities} Brand={Brand} onBack={() => navigate(`/${parts[0]}`)} /></Suspense>;
@@ -337,7 +343,7 @@ function ActivityCard({ activity, navigate }) {
     >
       <span className="atlas-card-stripe" />
       <span className="atlas-card-number">{activity.number}</span>
-      <span className="atlas-card-arrow" aria-hidden="true">↗</span>
+      <span className="atlas-card-arrow"><Arrow /></span>
       <div className="atlas-card-copy">
         <h3>{activity.label}</h3>
       </div>
@@ -363,20 +369,7 @@ const featuredLocations = activities.map(({ id }) => ({
 function HomePage({ navigate, imports }) {
   return (
     <main className="home atlas-home">
-      <div className="atlas-site-header">
-        <header className="home-header atlas-header">
-          <Brand onClick={(event) => event.preventDefault()} />
-          <p className="atlas-location"><span className="eyebrow-dot" /> BLOOMINGTON, IN · 39°09' N · 86°32' W</p>
-          <nav className="atlas-nav" aria-label="Primary navigation">
-            <a href="#/community">ARCHIVE</a>
-            <a href="#/">ABOUT</a>
-            <a className="atlas-connections-link" href="#/connections">CONNECTIONS</a>
-            <a className="atlas-import-link" href="#/import"><span aria-hidden="true">＋</span> IMPORT A JOURNEY</a>
-            <a className="atlas-activity-link" href="#/your-activity">YOUR ACTIVITY <span aria-hidden="true">↗</span></a>
-          </nav>
-        </header>
-        <CityTicker featured={featuredLocations} navigate={navigate} imports={imports} />
-      </div>
+      <AtlasSiteHeader navigate={navigate} imports={imports} />
       <section className="atlas-hero">
         <div className="atlas-hero-copy">
           <p className="atlas-kicker">AN ATLAS OF PERSONAL MOVEMENT</p>
@@ -397,6 +390,39 @@ function HomePage({ navigate, imports }) {
   );
 }
 
+function AtlasSiteHeader({ navigate, imports, current }) {
+  const [showIntroGlow, setShowIntroGlow] = useState(false);
+
+  useEffect(() => {
+    try {
+      const key = 'eyes-of-bloomington:start-here-glow';
+      if (!window.sessionStorage.getItem(key)) {
+        window.sessionStorage.setItem(key, 'seen');
+        setShowIntroGlow(true);
+      }
+    } catch (error) {
+      console.warn('Unable to remember the Start Here introduction for this session.', error);
+    }
+  }, []);
+
+  return (
+    <div className="atlas-site-header">
+      <header className="home-header atlas-header">
+        <Brand onClick={current ? undefined : (event) => event.preventDefault()} />
+        <p className="atlas-location"><span className="eyebrow-dot" /> BLOOMINGTON, IN · 39°09' N · 86°32' W</p>
+        <nav className="atlas-nav" aria-label="Primary navigation">
+          <a className={showIntroGlow ? 'atlas-start-glow' : undefined} href="#/about" aria-current={current === 'about' ? 'page' : undefined}>START HERE</a>
+          <a href="#/community">ARCHIVE</a>
+          <a className="atlas-connections-link" href="#/connections">CONNECTIONS</a>
+          <a className="atlas-import-link" href="#/import"><span aria-hidden="true">＋</span> IMPORT A JOURNEY</a>
+          <a className="atlas-activity-link" href="#/your-activity">YOUR ACTIVITY <Arrow /></a>
+        </nav>
+      </header>
+      <CityTicker featured={featuredLocations} navigate={navigate} imports={imports} />
+    </div>
+  );
+}
+
 function activityName(activity) {
   return { walking: 'Walking', running: 'Running', cycling: 'Cycling' }[activity] || 'Activity unknown';
 }
@@ -412,7 +438,7 @@ function ActivityPage({ id, activity, navigate }) {
       <header className="page-header">
         <Brand />
         <ActivityNav current={id} navigate={navigate} />
-        <a className="submit-link" href="mailto:hello@eyesofbloomington.com?subject=Share%20a%20story">SHARE A STORY <span>↗</span></a>
+        <a className="submit-link" href="mailto:hello@eyesofbloomington.com?subject=Share%20a%20story">SHARE A STORY <span><Arrow /></span></a>
       </header>
       <section className="featured-section" style={{ '--featured-color': activityDetails.color }}>
         <div className="section-heading">
@@ -430,7 +456,7 @@ function ActivityPage({ id, activity, navigate }) {
               <div className="featured-fact--route"><dt>ROUTE</dt><dd>{activity.storyLocation.split(' · ')[0]}</dd></div>
             </dl>
             <button className="featured-cta" onClick={() => navigate(`/${id}/story`)}>
-              VIEW FEATURED PAGE <span aria-hidden="true">↗</span>
+              VIEW FEATURED PAGE <Arrow />
             </button>
           </div>
           <img

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import ActivitySymbol from './ActivitySymbol';
+import Arrow from './Arrow';
 
 export function formatSync(value) {
   return value ? new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(value)) : 'Not yet synchronized';
@@ -27,7 +28,7 @@ export function FieldGuideImage() {
       <path d="M246 105l8 14h-16z" fill="#e2d489" />
       <circle cx="190" cy="277" r="14" fill="none" stroke="#777b72" />
     </svg>
-    <span className="guide-image-caption">REPLACE WITH YOUR OWN DEVICE PHOTOGRAPHY ↗</span>
+    <span className="guide-image-caption">REPLACE WITH YOUR OWN DEVICE PHOTOGRAPHY <Arrow /></span>
   </div>;
 }
 
@@ -71,7 +72,7 @@ export function FieldGuide({ guide, journeys, onConnect, onDisconnect, onToggle,
           const journey = journeys.find((item) => item.id === id);
           return <li key={id}>{journey ? <><ActivitySymbol activity={journey.activity} className="connection-symbol" />{journey.title}</> : 'Unavailable archive journey'}</li>;
         })}</ul>}
-        <div className="guide-actions"><button type="button" className="connection-button" disabled={disabled} onClick={onSync}>Sync journeys ↗</button><button type="button" className="connection-button connection-button--outline" aria-expanded={managing} disabled={disabled} onClick={() => setManaging(!managing)}>Manage device</button><button type="button" className="connection-text-button" disabled={disabled} onClick={() => { if (onDisconnect()) setManaging(false); }}>Disconnect</button></div>
+        <div className="guide-actions"><button type="button" className="connection-button" disabled={disabled} onClick={onSync}>Sync journeys <Arrow /></button><button type="button" className="connection-button connection-button--outline" aria-expanded={managing} disabled={disabled} onClick={() => setManaging(!managing)}>Manage device</button><button type="button" className="connection-text-button" disabled={disabled} onClick={() => { if (onDisconnect()) setManaging(false); }}>Disconnect</button></div>
         {managing && <JourneySelection journeys={journeys} selected={guide.selected} onToggle={onToggle} disabled={disabled} />}
       </>}
     </div>
@@ -86,7 +87,7 @@ export function PlatformPanel({ id, name, description, platform, onConnect, onDi
     <div className="platform-connection"><ConnectionStatus connected={platform.connected} />{platform.connected && <small>LAST SYNC · {formatSync(platform.lastSync)}</small>}</div>
     <div className="platform-actions">{platform.connected
       ? <><button type="button" className="connection-button connection-button--outline" disabled={disabled} onClick={onSync}>Sync now</button><button type="button" className="connection-text-button" disabled={disabled} onClick={onDisconnect}>Disconnect</button></>
-      : <button type="button" className="connection-button connection-button--outline" disabled={disabled} onClick={onConnect}>Connect ↗</button>}</div>
+      : <button type="button" className="connection-button connection-button--outline" disabled={disabled} onClick={onConnect}>Connect <Arrow /></button>}</div>
   </article>;
 }
 

@@ -3,7 +3,26 @@ import { beforeEach, expect, test, vi } from 'vitest';
 import Extent from '@arcgis/core/geometry/Extent';
 import ArcGISCommunityMap from './ArcGISCommunityMap';
 
-const mocks = vi.hoisted(() => ({ maps: [], views: [], basemaps: [], failMap: false, delayedRoute: null }));
+const mocks = vi.hoisted(() => ({ maps: [], views: [], basemaps: [], failMap: false, delayedRoute: null, paths: {} }));
+
+vi.mock('@arcgis/core/layers/GraphicsLayer', () => ({
+  default: class {
+    constructor(properties) { Object.assign(this, properties); this.graphics = { items: [] }; }
+    addMany(items) { this.graphics.items.push(...items); }
+    removeMany(items) { this.graphics.items = this.graphics.items.filter((item) => !items.includes(item)); }
+  },
+}));
+
+vi.mock('@arcgis/core/layers/MediaLayer', () => ({
+  default: class {
+    constructor(properties) {
+      Object.assign(this, properties);
+      this.source = { elements: { items: [], removeAll() { this.items.length = 0; }, add(element) { this.items.push(element); } } };
+    }
+  },
+}));
+vi.mock('@arcgis/core/layers/support/ImageElement', () => ({ default: class { constructor(properties) { Object.assign(this, properties); } } }));
+vi.mock('@arcgis/core/layers/support/ExtentAndRotationGeoreference', () => ({ default: class { constructor(properties) { Object.assign(this, properties); } } }));
 
 vi.mock('@arcgis/core/Graphic', () => ({
   default: class {
@@ -27,7 +46,7 @@ vi.mock('@arcgis/core/WebMap', () => ({
         load: vi.fn().mockResolvedValue(),
         createQuery: () => ({}),
         queryFeatures: vi.fn(() => mocks.delayedRoute?.id === id ? mocks.delayedRoute.promise : Promise.resolve({ features: [{ geometry: {
-          type: 'polyline', paths: [[[0, 0], [100, 50]]],
+          type: 'polyline', paths: [mocks.paths[id] || [[0, 0], [100, 50]]],
           extent: new Extent({ xmin: 0, ymin: 0, xmax: 100, ymax: 50, spatialReference: { wkid: 3857 } }),
         } }] })),
       });
@@ -86,6 +105,9 @@ vi.mock('@arcgis/core/WebMap', () => ({
       this.basemap = { name: 'original' };
       mocks.maps.push(this);
     }
+    add(layer, index = this.layers.length) { this.layers.splice(index, 0, layer); }
+    reorder(layer, index) { this.layers.reorder(layer, index); }
+    remove(layer) { this.layers.splice(this.layers.indexOf(layer), 1); }
     load() { return mocks.failMap && this.layers ? Promise.reject(new Error('offline')) : Promise.resolve(this); }
     findLayerById(id) { return this.allLayers.find((layer) => layer.id === id); }
   },
@@ -117,12 +139,17 @@ vi.mock('@arcgis/core/views/MapView', () => ({
 vi.mock('@arcgis/core/geometry/geometryEngine', () => ({ geodesicLength: () => 1 }));
 
 beforeEach(() => {
+  vi.stubGlobal('ImageData', class { constructor(data, width, height) { Object.assign(this, { data, width, height }); } });
+  vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({ putImageData: vi.fn() });
+  mocks.paths = {};
   mocks.maps.length = 0;
   mocks.views.length = 0;
   mocks.basemaps.length = 0;
   mocks.failMap = false;
   mocks.delayedRoute = null;
 });
+
+const routeGraphics = () => mocks.maps[0]?.layers.find((layer) => layer.id === 'community-route-graphics')?.graphics;
 
 test('draws and filters locally imported geometry on the existing map', async () => {
   const props = {
@@ -131,13 +158,13 @@ test('draws and filters locally imported geometry on the existing map', async ()
     importedRoutes: [{ id: 'local', activity: 'walking', paths: [[[-86.5, 39.1], [-86.6, 39.2]]] }],
   };
   const { rerender } = render(<ArcGISCommunityMap {...props} />);
-  await waitFor(() => expect(mocks.views[0]?.graphics.items).toHaveLength(1));
-  expect(mocks.views[0].graphics.items[0].geometry.paths).toEqual(props.importedRoutes[0].paths);
+  await waitFor(() => expect(routeGraphics()?.items).toHaveLength(1));
+  expect(routeGraphics().items[0].geometry.paths).toEqual(props.importedRoutes[0].paths);
   rerender(<ArcGISCommunityMap {...props} selectedActivities={['running']} />);
-  await waitFor(() => expect(mocks.views[0].graphics.items).toHaveLength(0));
+  await waitFor(() => expect(routeGraphics().items).toHaveLength(0));
 });
 
-test('movement view draws real filtered routes and restores the map and marker styling', async () => {
+test('movement view hides photo markers and restores them in map view', async () => {
   const props = {
     selectedActivities: ['walking'], showPictures: true, basemapChoice: 'original',
     onJourneys: vi.fn(), onCatalogStatus: vi.fn(), onBasemapChoice: vi.fn(),
@@ -150,56 +177,180 @@ test('movement view draws real filtered routes and restores the map and marker s
   const originalBasemap = map.basemap;
   const originalRenderer = map.photo.renderer;
   rerender(<ArcGISCommunityMap {...props} movementView />);
-  await waitFor(() => expect(view.graphics.items).toHaveLength(3));
+  await waitFor(() => expect(routeGraphics().items).toHaveLength(3));
   expect(map.basemap).toBeNull();
   expect(view.background).toEqual({ color: '#f3ede0' });
   expect(map.walk.visible).toBe(false);
   expect(map.context.visible).toBe(false);
-  expect(map.photo.visible).toBe(true);
-  expect(view.graphics.items[0].geometry.paths).toEqual([[[0, 0], [100, 50]]]);
-  expect(view.graphics.items[0].symbol.color).toEqual([78, 88, 148, 0.48]);
-  expect(view.graphics.items[2].geometry.paths).toEqual(props.importedRoutes[0].paths);
-  await waitFor(() => expect(map.photo.renderer.symbol.size).toBe(5));
+  expect(map.photo.visible).toBe(false);
+  expect(routeGraphics().items[0].geometry.paths).toEqual([[[0, 0], [100, 50]]]);
+  expect(routeGraphics().items[0].symbol.color).toEqual([78, 88, 148, 0.48]);
+  expect(routeGraphics().items[2].geometry.paths).toEqual(props.importedRoutes[0].paths);
+  expect(map.photo.renderer).toBe(originalRenderer);
   rerender(<ArcGISCommunityMap {...props} movementView selectedJourneyId="other" />);
-  await waitFor(() => expect(view.graphics.items).toHaveLength(1));
-  expect(view.graphics.items[0].symbol.width).toBe(3);
+  await waitFor(() => expect(routeGraphics().items).toHaveLength(1));
+  expect(routeGraphics().items[0].symbol.width).toBe(3);
   rerender(<ArcGISCommunityMap {...props} />);
   await waitFor(() => expect(map.basemap).toBe(originalBasemap));
   expect(map.photo.renderer).toBe(originalRenderer);
+  expect(map.photo.visible).toBe(true);
   expect(map.walk.visible).toBe(true);
   expect(map.context.visible).toBe(true);
-  expect(view.graphics.items).toHaveLength(1);
+  expect(routeGraphics().items).toHaveLength(1);
+});
+
+const DEFAULT_SETTINGS = { intensity: { traces: 1, density: 1, corridors: 1, convergence: 1 }, minOverlap: 1, highlightedJourneyId: null };
+const allLayers = { traces: true, density: true, corridors: true, convergence: true };
+
+test('keeps photo layers above route and analytical layers through map updates', async () => {
+  mocks.paths['1a20b1b7ca9-layer-68'] = [[50, -100], [50, 150]];
+  const props = {
+    selectedActivities: ['walking', 'running', 'cycling'], showPictures: true, basemapChoice: 'original',
+    onJourneys: vi.fn(), onCatalogStatus: vi.fn(), onBasemapChoice: vi.fn(),
+    importedRoutes: [{ id: 'local', activity: 'walking', paths: [[[0, 0], [0.0009, 0.00045]]] }],
+  };
+  const { rerender } = render(<ArcGISCommunityMap {...props} />);
+  await waitFor(() => expect(routeGraphics()?.items).toHaveLength(1));
+  const map = mocks.maps[0];
+  const view = mocks.views[0];
+  const expectOrder = () => {
+    const graphics = map.layers.find((layer) => layer.id === 'community-route-graphics');
+    const density = map.layers.find((layer) => layer.id === 'movement-density');
+    const routes = [map.group, map.runGroup, map.cycleGroup, graphics, ...(density ? [density] : [])];
+    [map.photo, map.runPhoto, map.cyclePhoto].forEach((photo) => {
+      routes.forEach((route) => expect(map.layers.indexOf(photo)).toBeGreaterThan(map.layers.indexOf(route)));
+    });
+    expect(view.graphics.items).toEqual([]);
+    expect(graphics.visible).not.toBe(false);
+  };
+  expectOrder();
+
+  rerender(<ArcGISCommunityMap {...props} movementView movementLayers={allLayers} />);
+  await waitFor(() => expect(routeGraphics().items.some((item) => item.attributes?.movementLayer === 'convergence')).toBe(true));
+  expect(map.layers.some((layer) => layer.id === 'movement-density')).toBe(true);
+  expect([map.photo.visible, map.runPhoto.visible, map.cyclePhoto.visible]).toEqual([false, false, false]);
+  expectOrder();
+
+  rerender(<ArcGISCommunityMap {...props} movementView movementLayers={{ ...allLayers, density: false }}
+    selectedActivities={['walking']} importedRoutes={[...props.importedRoutes, { id: 'second', activity: 'walking', paths: [[[0, 0], [0.0003, 0]]] }]} />);
+  await waitFor(() => expect(routeGraphics().items.some((item) => item.attributes?.journeyId === 'local:second')).toBe(true));
+  expect(map.photo.visible).toBe(false);
+  expectOrder();
+
+  rerender(<ArcGISCommunityMap {...props} movementView movementLayers={allLayers} selectedActivities={['running']} />);
+  await waitFor(() => expect(routeGraphics().items.some((item) => item.attributes?.journeyId === '1a20b1b7ca9-layer-68')).toBe(true));
+  expect(map.runPhoto.visible).toBe(false);
+  expect(map.photo.visible).toBe(false);
+  expectOrder();
+
+  rerender(<ArcGISCommunityMap {...props} />);
+  await waitFor(() => expect(routeGraphics().items).toHaveLength(1));
+  expect(map.photo.visible).toBe(true);
+  expectOrder();
 });
 
 test('movement layers render independently, combine, and follow activity and journey selection', async () => {
+  mocks.paths['1a20b1b7ca9-layer-68'] = [[50, -100], [50, 150]];
   const props = {
-    selectedActivities: ['walking'], showPictures: true, basemapChoice: 'original', movementView: true,
+    selectedActivities: ['walking', 'running'], showPictures: true, basemapChoice: 'original', movementView: true,
     onJourneys: vi.fn(), onCatalogStatus: vi.fn(), onBasemapChoice: vi.fn(),
   };
-  const layers = { heatmap: true, traces: false, hierarchy: false, convergence: false };
-  const { rerender } = render(<ArcGISCommunityMap {...props} movementLayers={layers} />);
+  const none = { traces: false, density: false, corridors: false, convergence: false };
+  const { rerender } = render(<ArcGISCommunityMap {...props} movementLayers={{ ...none, density: true }} />);
   await waitFor(() => expect(props.onJourneys).toHaveBeenCalledWith(expect.arrayContaining([expect.objectContaining({ id: 'other', preview: expect.any(Array) })])));
   const view = mocks.views[0];
-  const displayed = () => view.graphics.items.map((graphic) => graphic.attributes?.movementLayer);
-  await waitFor(() => expect(displayed()).toContain('heatmap'));
-  expect(new Set(displayed())).toEqual(new Set(['heatmap']));
-  const heat = view.graphics.items.find((graphic) => graphic.attributes.movementLayer === 'heatmap');
-  expect(heat.geometry.spatialReference.wkid).toBe(3857);
+  const map = mocks.maps[0];
+  const displayed = () => routeGraphics().items.map((graphic) => graphic.attributes?.movementLayer);
+  const densityLayer = () => map.layers.find((layer) => layer.id === 'movement-density');
+  await waitFor(() => expect(densityLayer()?.source.elements.items).toHaveLength(1));
+  expect(densityLayer().visible).not.toBe(false);
+  expect(displayed()).toEqual([]);
 
-  rerender(<ArcGISCommunityMap {...props} movementLayers={{ ...layers, heatmap: false, hierarchy: true }} />);
-  await waitFor(() => expect(new Set(displayed())).toEqual(new Set(['hierarchy'])));
-  expect(view.graphics.items.some((graphic) => graphic.symbol.width > 3)).toBe(true);
-  rerender(<ArcGISCommunityMap {...props} movementLayers={{ ...layers, heatmap: false, convergence: true }} />);
+  rerender(<ArcGISCommunityMap {...props} movementLayers={{ ...none, corridors: true }} />);
+  await waitFor(() => expect(displayed()).toContain('corridors'));
+  expect(densityLayer()).toBeUndefined();
+  expect(new Set(displayed())).toEqual(new Set(['corridors']));
+  expect(routeGraphics().items[0].geometry.spatialReference.wkid).toBe(3857);
+  rerender(<ArcGISCommunityMap {...props} movementLayers={{ ...none, convergence: true }} />);
   await waitFor(() => expect(new Set(displayed())).toEqual(new Set(['convergence'])));
-  expect(view.graphics.items.every((graphic) => graphic.geometry.type === 'point')).toBe(true);
-  rerender(<ArcGISCommunityMap {...props} movementLayers={{ heatmap: true, traces: true, hierarchy: true, convergence: true }} />);
-  await waitFor(() => expect(new Set(displayed())).toEqual(new Set(['heatmap', 'traces', 'hierarchy', 'convergence'])));
-  rerender(<ArcGISCommunityMap {...props} selectedActivities={[]} movementLayers={layers} />);
-  await waitFor(() => expect(view.graphics.items).toHaveLength(0));
-  rerender(<ArcGISCommunityMap {...props} selectedJourneyId="other" movementLayers={{ ...layers, heatmap: false, traces: true }} />);
-  await waitFor(() => expect(view.graphics.items).toHaveLength(1));
-  expect(view.graphics.items[0].attributes.journeyId).toBe('other');
-  expect(view.graphics.items[0].symbol.width).toBe(3);
+  expect(routeGraphics().items.every((graphic) => graphic.geometry.type === 'point')).toBe(true);
+  expect(routeGraphics().items.find((graphic) => graphic.symbol.type === 'text').symbol.text).toBe('3');
+  rerender(<ArcGISCommunityMap {...props} movementLayers={allLayers} />);
+  await waitFor(() => expect(new Set(displayed())).toEqual(new Set(['traces', 'corridors', 'convergence'])));
+  expect(densityLayer()).toBeDefined();
+  rerender(<ArcGISCommunityMap {...props} selectedActivities={[]} movementLayers={allLayers} />);
+  await waitFor(() => expect(routeGraphics().items).toHaveLength(0));
+  expect(densityLayer()).toBeUndefined();
+  rerender(<ArcGISCommunityMap {...props} selectedJourneyId="other" movementLayers={{ ...none, traces: true }} />);
+  await waitFor(() => expect(routeGraphics().items).toHaveLength(1));
+  expect(routeGraphics().items[0].attributes.journeyId).toBe('other');
+  expect(routeGraphics().items[0].symbol.width).toBe(3);
+});
+
+test('movement thresholds, intensity and highlighting reshape the layers', async () => {
+  const props = {
+    selectedActivities: ['walking'], showPictures: true, basemapChoice: 'original', movementView: true,
+    onJourneys: vi.fn(), onCatalogStatus: vi.fn(), movementLayers: { ...allLayers, density: false, convergence: false },
+  };
+  const settings = { intensity: { traces: 1, density: 1, corridors: 1, convergence: 1 }, minOverlap: 1, highlightedJourneyId: null };
+  const { rerender } = render(<ArcGISCommunityMap {...props} movementSettings={settings} />);
+  const view = () => mocks.views[0];
+  const layer = (name) => routeGraphics().items.filter((graphic) => graphic.attributes?.movementLayer === name);
+  await waitFor(() => expect(layer('corridors')).toHaveLength(1));
+  const width = layer('corridors')[0].symbol.width;
+  rerender(<ArcGISCommunityMap {...props} movementSettings={{ ...settings, intensity: { ...settings.intensity, corridors: 1.5 } }} />);
+  await waitFor(() => expect(layer('corridors')[0].symbol.width).toBeCloseTo(width * 1.5));
+  rerender(<ArcGISCommunityMap {...props} movementSettings={{ ...settings, highlightedJourneyId: 'other' }} />);
+  await waitFor(() => expect(layer('highlight').length).toBeGreaterThan(0));
+  expect(layer('highlight').every((graphic) => graphic.attributes.journeyId === 'other')).toBe(true);
+  expect(layer('traces').find((graphic) => graphic.attributes.journeyId === '1a20b19f26a-layer-66').symbol.color[3]).toBeLessThan(0.48);
+  rerender(<ArcGISCommunityMap {...props} movementSettings={{ ...settings, minOverlap: 3 }} />);
+  await waitFor(() => expect(layer('corridors')).toHaveLength(0));
+});
+
+test('selecting a convergence node reports its journeys and nearby memories, and reclusters on selection loss', async () => {
+  mocks.paths['1a20b1b7ca9-layer-68'] = [[50, -100], [50, 150]];
+  const onMovementSelect = vi.fn();
+  const props = {
+    selectedActivities: ['walking', 'running'], showPictures: true, basemapChoice: 'original', movementView: true, movementLayers: allLayers,
+    onJourneys: vi.fn(), onCatalogStatus: vi.fn(), onMovementSelect,
+  };
+  const { rerender } = render(<ArcGISCommunityMap {...props} />);
+  await waitFor(() => expect(routeGraphics()?.items.some((graphic) => graphic.attributes?.movementLayer === 'convergence')).toBe(true));
+  const stopPropagation = vi.fn();
+  const view = mocks.views[0];
+  const node = routeGraphics().items.find((graphic) => graphic.attributes?.movementLayer === 'convergence').geometry;
+  act(() => view.click({ mapPoint: { x: node.x, y: node.y }, stopPropagation }));
+  expect(stopPropagation).toHaveBeenCalled();
+  expect(onMovementSelect).toHaveBeenCalledWith(expect.objectContaining({
+    type: 'convergence', count: 3, journeyIds: ['1a20b19f26a-layer-66', '1a20b1b7ca9-layer-68', 'other'], memories: { status: 'loading', items: [] },
+  }));
+  await waitFor(() => expect(onMovementSelect).toHaveBeenLastCalledWith(expect.objectContaining({
+    memories: { status: 'ready', items: [expect.objectContaining({ id: 1, journeyId: '1a20b19f26a-layer-66', observations: ['Observation: A street'] })] },
+  })));
+  const nodeId = routeGraphics().items.find((graphic) => graphic.attributes?.movementLayer === 'convergence').attributes.nodeId;
+  const selection = { type: 'convergence', key: nodeId, x: node.x, y: node.y, journeyIds: [] };
+  onMovementSelect.mockClear();
+  act(() => view.click({ mapPoint: { x: node.x + 100000, y: node.y }, stopPropagation }));
+  expect(onMovementSelect).not.toHaveBeenCalled();
+  rerender(<ArcGISCommunityMap {...props} movementSelection={selection} />);
+  act(() => view.click({ mapPoint: { x: node.x + 100000, y: node.y }, stopPropagation }));
+  expect(onMovementSelect).toHaveBeenLastCalledWith(null);
+  onMovementSelect.mockClear();
+  rerender(<ArcGISCommunityMap {...props} movementSelection={selection} movementSettings={{ ...DEFAULT_SETTINGS, minOverlap: 4 }} />);
+  await waitFor(() => expect(onMovementSelect).toHaveBeenCalledWith(null));
+});
+
+test('selecting a shared corridor reports the journeys that share it', async () => {
+  const onMovementSelect = vi.fn();
+  const props = {
+    selectedActivities: ['walking'], showPictures: true, basemapChoice: 'original', movementView: true,
+    movementLayers: { ...allLayers, convergence: false }, onJourneys: vi.fn(), onCatalogStatus: vi.fn(), onMovementSelect,
+  };
+  render(<ArcGISCommunityMap {...props} />);
+  await waitFor(() => expect(routeGraphics()?.items.some((graphic) => graphic.attributes?.movementLayer === 'corridors')).toBe(true));
+  act(() => mocks.views[0].click({ mapPoint: { x: 50, y: 25 }, stopPropagation: vi.fn() }));
+  expect(onMovementSelect).toHaveBeenCalledWith(expect.objectContaining({ type: 'corridor', count: 2, journeyIds: expect.arrayContaining(['other']) }));
 });
 
 test('waits for selected route geometry before showing aggregate movement', async () => {
@@ -207,18 +358,18 @@ test('waits for selected route geometry before showing aggregate movement', asyn
   mocks.delayedRoute = { id: 'other', promise: new Promise((resolve) => { resolveRoute = resolve; }) };
   const props = {
     selectedActivities: ['walking'], showPictures: true, basemapChoice: 'original', movementView: true,
-    movementLayers: { heatmap: true, traces: true, hierarchy: true, convergence: true },
+    movementLayers: allLayers,
     onJourneys: vi.fn(), onCatalogStatus: vi.fn(),
   };
   render(<ArcGISCommunityMap {...props} />);
   expect((await screen.findByRole('status')).textContent).toContain('movement patterns are incomplete');
-  await waitFor(() => expect(mocks.views[0].graphics.items.some((item) => item.attributes?.movementLayer === 'traces')).toBe(true));
-  expect(mocks.views[0].graphics.items.every((item) => item.attributes?.movementLayer === 'traces')).toBe(true);
+  await waitFor(() => expect(routeGraphics().items.some((item) => item.attributes?.movementLayer === 'traces')).toBe(true));
+  expect(routeGraphics().items.every((item) => item.attributes?.movementLayer === 'traces')).toBe(true);
   await act(async () => resolveRoute({ features: [{ geometry: {
     type: 'polyline', paths: [[[0, 0], [100, 50]]],
     extent: new Extent({ xmin: 0, ymin: 0, xmax: 100, ymax: 50, spatialReference: { wkid: 3857 } }),
   } }] }));
-  await waitFor(() => expect(mocks.views[0].graphics.items.some((item) => item.attributes?.movementLayer === 'heatmap')).toBe(true));
+  await waitFor(() => expect(routeGraphics().items.some((item) => item.attributes?.movementLayer === 'corridors')).toBe(true));
   expect(screen.queryByRole('status')).toBeNull();
 });
 
@@ -341,7 +492,7 @@ test('frames, styles, filters and selects routes in the personal atlas', async (
   expect(map.photo.visible).toBe(false);
   unmount();
   expect(map.photo.minScale).toBe(37481);
-  expect(map.layers.indexOf(map.photo)).toBe(1);
+  expect(map.layers.indexOf(map.photo)).toBeGreaterThan(map.layers.indexOf(map.group));
 });
 
 test('reports a failed web map request without throwing', async () => {
@@ -378,7 +529,7 @@ test('draws selected markers above the layer and reports clicks on the selected 
   const view = mocks.views[0];
   const layer = mocks.maps[0].photo;
   await waitFor(() => expect(layer.minScale).toBe(0));
-  expect(mocks.maps[0].layers.at(-1)).toBe(layer);
+  expect(mocks.maps[0].layers.indexOf(layer)).toBeGreaterThan(mocks.maps[0].layers.indexOf(mocks.maps[0].group));
   expect(layer.renderer.symbol.color).toBe('white');
   expect(layer.renderer.symbol.outline.color.hex).toBe('#4e5894');
   expect(layer.renderer.visualVariables).toEqual([]);
@@ -400,9 +551,15 @@ test('draws selected markers above the layer and reports clicks on the selected 
   await waitFor(() => expect(view.graphics.items[1]?.geometry).toEqual({ id: 2 }));
   expect(view.graphics.items).toHaveLength(2);
   expect(view.graphics.removeMany).toHaveBeenCalledWith([halo, marker]);
+  rerender(<ArcGISCommunityMap {...props} activeMarkerIds={[2]} movementView />);
+  expect(layer.visible).toBe(false);
+  expect(view.graphics.items).toHaveLength(0);
+  rerender(<ArcGISCommunityMap {...props} activeMarkerIds={[2]} />);
+  await waitFor(() => expect(view.graphics.items[1]?.geometry).toEqual({ id: 2 }));
+  expect(layer.visible).toBe(true);
   unmount();
   expect(layer.minScale).toBe(37481);
-  expect(mocks.maps[0].layers[1]).toBe(layer);
+  expect(mocks.maps[0].layers.indexOf(layer)).toBeGreaterThan(mocks.maps[0].layers.indexOf(mocks.maps[0].group));
   expect(view.graphics.items).toEqual([]);
 });
 

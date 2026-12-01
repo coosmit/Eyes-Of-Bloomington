@@ -7,7 +7,7 @@ const mocks = vi.hoisted(() => ({ mounts: 0 }));
 vi.mock('./ArcGISCommunityMap', async () => {
   const React = await import('react');
   return {
-    default: ({ onJourneys, onCatalogStatus, onMoments, selectedJourneyId, selectedActivities, basemapChoice, showMapContext, showPictures, movementView, movementLayers }) => {
+    default: ({ onJourneys, onCatalogStatus, onMoments, selectedJourneyId, selectedActivities, basemapChoice, showMapContext, showPictures, movementView, movementLayers, movementSettings, movementSelection, onMovementSelect, onMovementSummary }) => {
       React.useEffect(() => {
         mocks.mounts += 1;
         onJourneys([
@@ -23,7 +23,12 @@ vi.mock('./ArcGISCommunityMap', async () => {
           moments: selectedJourneyId === 'tracy' ? [{ id: 1, images: [{ url: '/photo.jpg', name: 'Walk photograph' }], observations: ['Note: A familiar street'] }] : [],
         });
       }, [onMoments, selectedJourneyId]);
-      return <div data-testid="map-state" data-context={String(showMapContext)} data-pictures={String(showPictures)} data-movement={String(movementView)} data-layers={JSON.stringify(movementLayers)}>{selectedJourneyId || 'collective'} / {selectedActivities.join(',')} / {basemapChoice}</div>;
+ React.useEffect(() => {
+        onMovementSummary?.({ journeyCount: 3, maxOverlap: 4, sharedJourneyIds: ['tracy', 'bailey'], nodeCount: 2 });
+      }, [onMovementSummary]);
+      return <div data-testid="map-state" data-settings={JSON.stringify(movementSettings)} data-selection={JSON.stringify(movementSelection)} data-context={String(showMapContext)} data-pictures={String(showPictures)} data-movement={String(movementView)} data-layers={JSON.stringify(movementLayers)}>{selectedJourneyId || 'collective'} / {selectedActivities.join(',')} / {basemapChoice}
+        <button type="button" onClick={() => onMovementSelect({ type: 'convergence', key: 'n1', x: 1, y: 2, journeyIds: ['tracy', 'bailey', 'local:abc'], count: 3, memories: { status: 'ready', items: [{ id: 7, journeyId: 'tracy', images: [], observations: ['Note: Corner cafe'] }] } })}>mock-select-node</button>
+      </div>;
     },
   };
 });
@@ -34,28 +39,81 @@ beforeEach(() => {
   vi.spyOn(window, 'scrollTo').mockImplementation(() => {});
 });
 
-test('switches visualization without losing explorer filters or journey selection', async () => {
+test('movement controls live in the explorer sidebar and drive the map without a floating panel', async () => {
   window.location.hash = '#/community';
   render(<App />);
   await screen.findByRole('button', { name: /First Walk of the Year/ });
   expect(screen.getByRole('button', { name: 'Map View' }).getAttribute('aria-pressed')).toBe('true');
+  expect(screen.queryByRole('group', { name: 'Movement layers' })).toBeNull();
   fireEvent.click(screen.getByRole('button', { name: 'Movement View' }));
   expect(screen.getByTestId('map-state').getAttribute('data-movement')).toBe('true');
   expect(screen.getByText('Bloomington reimagined through collective movement.')).toBeDefined();
-  const controls = screen.getByRole('group', { name: 'Movement layers' });
-  fireEvent.click(within(controls).getByLabelText(/Heatmap/));
-  fireEvent.click(within(controls).getByLabelText(/Route Hierarchy/));
-  fireEvent.click(within(controls).getByLabelText(/Convergence Points/));
-  expect(JSON.parse(screen.getByTestId('map-state').getAttribute('data-layers'))).toEqual({ heatmap: false, traces: true, hierarchy: true, convergence: true });
+  const docked = screen.getByLabelText('Movement controls');
+  const layers = () => JSON.parse(screen.getByTestId('map-state').getAttribute('data-layers'));
+  const settings = () => JSON.parse(screen.getByTestId('map-state').getAttribute('data-settings'));
+  expect(layers()).toEqual({ traces: true, density: true, corridors: false, convergence: false });
+  expect(within(docked).queryByLabelText(/Route Hierarchy|Heatmap|Convergence Points/)).toBeNull();
+  expect(within(docked).queryByText(/memory markers|recorded memory|diamonds/i)).toBeNull();
+  fireEvent.click(within(docked).getByRole('checkbox', { name: /Movement Density/ }));
+  fireEvent.click(within(docked).getByRole('checkbox', { name: /Shared Corridors/ }));
+  fireEvent.click(within(docked).getByRole('checkbox', { name: /^Convergence/ }));
+  expect(layers()).toEqual({ traces: true, density: false, corridors: true, convergence: true });
+  fireEvent.change(within(docked).getByLabelText('Shared Corridors intensity'), { target: { value: '1.4' } });
+  fireEvent.change(within(docked).getByLabelText('MINIMUM JOURNEY OVERLAP'), { target: { value: '3' } });
+  expect(settings().intensity.corridors).toBe(1.4);
+  expect(settings().minOverlap).toBe(3);
+  expect(within(docked).getByText(/3 journeys · 2 convergence nodes/)).toBeDefined();
+  fireEvent.click(within(docked).getByLabelText('Cycling'));
+  expect(screen.getByTestId('map-state').textContent).toContain('walking,running');
+  fireEvent.change(within(docked).getByLabelText('HIGHLIGHT A JOURNEY'), { target: { value: 'bailey' } });
+  expect(settings().highlightedJourneyId).toBe('bailey');
+  fireEvent.click(within(docked).getByRole('button', { name: 'Reset layers' }));
+  expect(layers()).toEqual({ traces: true, density: true, corridors: false, convergence: false });
+  expect(settings()).toEqual({ intensity: { traces: 1, density: 1, corridors: 1, convergence: 1 }, minOverlap: 1, highlightedJourneyId: null });
+  fireEvent.click(screen.getByRole('button', { name: 'Map View' }));
+  expect(screen.queryByLabelText('Movement controls')).toBeNull();
+});
+
+test('selected convergence nodes list their journeys, activities and memories, and journeys can be highlighted', async () => {
+  window.location.hash = '#/community/explorer';
+  render(<App />);
+  const sidebar = await screen.findByLabelText('Community explorer');
+  fireEvent.change(within(sidebar).getByLabelText('MAP APPEARANCE'), { target: { value: 'topographic' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Movement View' }));
+  expect(within(sidebar).queryByLabelText('MAP APPEARANCE')).toBeNull();
+  expect(within(sidebar).queryByText(/basemap options/i)).toBeNull();
+  expect(within(sidebar).getByRole('group', { name: 'Movement layers' })).toBeDefined();
+  fireEvent.click(screen.getByRole('button', { name: 'mock-select-node' }));
+  const details = within(sidebar).getByLabelText('Selected convergence');
+  expect(details.textContent).toContain('CONVERGENCE / 3 JOURNEYS');
+  expect(details.textContent).toContain('2 walking');
+  expect(details.textContent).toContain('Note: Corner cafe');
+  expect(details.textContent).toContain("Tracy's Past");
+  expect(details.textContent).toContain('Unavailable journey');
+  fireEvent.click(within(details).getByRole('button', { name: "Highlight Tracy's Past" }));
+  expect(JSON.parse(screen.getByTestId('map-state').getAttribute('data-settings')).highlightedJourneyId).toBe('tracy');
+  fireEvent.click(within(details).getByRole('button', { name: 'Clear selection' }));
+  expect(screen.getByTestId('map-state').getAttribute('data-selection')).toBe('null');
+  fireEvent.click(screen.getByRole('button', { name: 'Map View' }));
+  expect(within(sidebar).getByLabelText('MAP APPEARANCE').value).toBe('topographic');
+});
+
+test('switches visualization without losing explorer filters or journey selection', async () => {
+  window.location.hash = '#/community';
+  render(<App />);
+  await screen.findByRole('button', { name: /First Walk of the Year/ });
+  fireEvent.click(screen.getByRole('button', { name: 'Movement View' }));
+  fireEvent.click(within(screen.getByLabelText('Movement controls')).getByRole('checkbox', { name: /Shared Corridors/ }));
   fireEvent.click(screen.getByRole('button', { name: /Explore Full Map/ }));
   const sidebar = await screen.findByLabelText('Community explorer');
-  expect(within(sidebar).getByLabelText('MAP APPEARANCE').disabled).toBe(true);
+  expect(within(sidebar).queryByLabelText('MAP APPEARANCE')).toBeNull();
   fireEvent.click(within(sidebar).getByLabelText('Cycling'));
   fireEvent.click(within(sidebar).getByRole('button', { name: /Tracy's Past/ }));
   await screen.findByRole('heading', { name: "Tracy's Past" });
   expect(screen.getByTestId('map-state').textContent).toContain('tracy / walking,running');
   expect(screen.getByTestId('map-state').getAttribute('data-movement')).toBe('true');
-  expect(screen.getByLabelText(/Route Hierarchy/).checked).toBe(true);
+  expect(JSON.parse(screen.getByTestId('map-state').getAttribute('data-layers')).corridors).toBe(true);
+  expect(within(screen.getByLabelText('Community explorer')).getByRole('checkbox', { name: /Movement Density/ })).toBeDefined();
   fireEvent.click(screen.getByRole('button', { name: 'Map View' }));
   expect(screen.getByTestId('map-state').getAttribute('data-movement')).toBe('false');
   expect(screen.queryByRole('group', { name: 'Movement layers' })).toBeNull();

@@ -1,5 +1,6 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Player from '@vimeo/player';
+import Arrow from './Arrow';
 import assets from './caseStudyAssets.json';
 
 const ArcGISCommunityMap = lazy(() => import('./ArcGISCommunityMap'));
@@ -190,7 +191,7 @@ export default function StoryPage({ id, activity, activities, Brand, onBack }) {
   return (
     <main className="story-page" style={{ '--activity-color': activityColor, '--activity-text-color': id === 'cycling' ? '#26332c' : '#fff' }}>
       <header className="story-header">
-        <button className="back-link" onClick={onBack}><span aria-hidden="true">←</span> BACK TO STORIES</button>
+        <button className="back-link" onClick={onBack}><span><Arrow direction="left" /></span> BACK TO STORIES</button>
         <Brand light onClick={onBack} />
         <span className="story-header-label">EYES OF BLOOMINGTON / {activity.storyLocation.split(' · ')[0].toUpperCase()}</span>
       </header>
@@ -266,10 +267,10 @@ export default function StoryPage({ id, activity, activities, Brand, onBack }) {
           </div>
           <div className="journey-lightbox-footer">
             <button type="button" onClick={() => setLightboxIndex((index) => index - 1)}
-              disabled={lightboxIndex === 0} aria-label="Previous photograph"><span aria-hidden="true">←</span> PREV</button>
+              disabled={lightboxIndex === 0} aria-label="Previous photograph"><Arrow direction="left" /> PREV</button>
             <span aria-live="polite">{String(lightboxIndex + 1).padStart(2, '0')} / {String(journey.photos.length).padStart(2, '0')}</span>
             <button type="button" onClick={() => setLightboxIndex((index) => index + 1)}
-              disabled={lightboxIndex === journey.photos.length - 1} aria-label="Next photograph">NEXT <span aria-hidden="true">→</span></button>
+              disabled={lightboxIndex === journey.photos.length - 1} aria-label="Next photograph">NEXT <Arrow direction="right" /></button>
           </div>
         </div>
       )}

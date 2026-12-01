@@ -2,11 +2,21 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import WebMap from '@arcgis/core/WebMap';
 import MapView from '@arcgis/core/views/MapView';
 import Graphic from '@arcgis/core/Graphic';
+import GraphicsLayer from '@arcgis/core/layers/GraphicsLayer';
 import Extent from '@arcgis/core/geometry/Extent';
+import ExtentAndRotationGeoreference from '@arcgis/core/layers/support/ExtentAndRotationGeoreference';
+import ImageElement from '@arcgis/core/layers/support/ImageElement';
+import MediaLayer from '@arcgis/core/layers/MediaLayer';
+import { watch } from '@arcgis/core/core/reactiveUtils';
 import { geographicToWebMercator } from '@arcgis/core/geometry/support/webMercatorUtils';
 import { CASE_STUDIES, discoverJourneys, WEB_MAP_ITEM_ID } from './journeys';
 import { loadJourneyGeometry } from './journeyGeometry';
-import { analyzeMovement } from './movementGeometry';
+import {
+  analyzeMovement, clusterConvergence, colorizeDensity, corridorMinimum, corridorPaths, corridorWidth,
+  findCorridorAt, findNodeAt, nodeDiameter, summarizeMovement,
+} from './movementGeometry';
+import { loadNearbyMemories } from './movementMemories';
+import { DEFAULT_MOVEMENT_LAYERS, DEFAULT_MOVEMENT_SETTINGS } from './movementSettings';
 
 import '@arcgis/core/assets/esri/themes/light/main.css';
 
@@ -19,7 +29,11 @@ const MOVEMENT_COLORS = {
   running: [231, 109, 111],
   cycling: [226, 212, 137],
 };
-const DEFAULT_MOVEMENT_LAYERS = { traces: true };
+const DENSITY_LAYER_ID = 'movement-density';
+const ROUTE_GRAPHICS_LAYER_ID = 'community-route-graphics';
+const INK = [72, 64, 61];
+const CREAM = [243, 237, 224];
+const LABEL_FONT = 'Arial Unicode MS';
 
 function showLayer(layer, visible) {
   if (!layer) return;
@@ -54,7 +68,8 @@ export default function ArcGISCommunityMap({
   selectedActivities, showPictures, showMapContext, basemapChoice, onBasemapChoice,
   selectedJourneyId, visibleJourneyIds, onJourneys, onCatalogStatus, onMoments,
   activeMarkerIds, onMarkerSelect, personalAtlas = false, onRouteSelect, importedRoutes,
-  movementView = false, movementLayers = DEFAULT_MOVEMENT_LAYERS,
+  movementView = false, movementLayers = DEFAULT_MOVEMENT_LAYERS, movementSettings = DEFAULT_MOVEMENT_SETTINGS,
+  movementSelection = null, onMovementSelect, onMovementSummary,
 }) {
   const containerRef = useRef(null);
   const viewRef = useRef(null);
@@ -69,14 +84,20 @@ export default function ArcGISCommunityMap({
   const zoomedJourneyRef = useRef(undefined);
   const journeyExtentRef = useRef(null);
   const atlasExtentKeyRef = useRef(null);
-  const callbacksRef = useRef({ onJourneys, onCatalogStatus, onBasemapChoice, onMoments, onMarkerSelect, onRouteSelect });
-  callbacksRef.current = { onJourneys, onCatalogStatus, onBasemapChoice, onMoments, onMarkerSelect, onRouteSelect };
+  const densityLayerRef = useRef(null);
+  const routeGraphicsRef = useRef(null);
+  const selectionRequestRef = useRef(0);
+  const interactionRef = useRef({});
+  const selectNodeRef = useRef(null);
+  const callbacksRef = useRef({ onJourneys, onCatalogStatus, onBasemapChoice, onMoments, onMarkerSelect, onRouteSelect, onMovementSelect, onMovementSummary });
+  callbacksRef.current = { onJourneys, onCatalogStatus, onBasemapChoice, onMoments, onMarkerSelect, onRouteSelect, onMovementSelect, onMovementSummary };
   const interactiveMarkers = Boolean(onMarkerSelect);
   const [ready, setReady] = useState(false);
   const [geometryVersion, setGeometryVersion] = useState(0);
   const [error, setError] = useState('');
   const [basemapError, setBasemapError] = useState('');
   const [extentJourneyId, setExtentJourneyId] = useState(null);
+  const [zoomBucket, setZoomBucket] = useState(0);
   const selectedGeometries = selectedJourneyId ? geometryRef.current[selectedJourneyId] : null;
   const movementRoutes = useMemo(() => {
     if (!ready || !movementView) return [];
@@ -95,9 +116,14 @@ export default function ArcGISCommunityMap({
     return routes;
   }, [ready, movementView, geometryVersion, selectedActivities, selectedJourneyId, visibleJourneyIds, importedRoutes]);
   const movementLoading = movementRoutes.some((journey) => journey.loading);
-  const movementAnalysis = useMemo(() => movementView && !movementLoading && (movementLayers.heatmap || movementLayers.hierarchy || movementLayers.convergence)
-    ? analyzeMovement(movementRoutes) : { samples: [], nodes: [] },
-  [movementView, movementLoading, movementLayers.heatmap, movementLayers.hierarchy, movementLayers.convergence, movementRoutes]);
+  const movementAnalysis = useMemo(() => (movementView && !movementLoading ? analyzeMovement(movementRoutes) : null),
+    [movementView, movementLoading, movementRoutes]);
+  const { minOverlap, highlightedJourneyId, intensity } = movementSettings;
+  const mapResolution = 2 ** (zoomBucket / 2);
+  const movementNodes = useMemo(() => (movementAnalysis && movementLayers.convergence
+    ? clusterConvergence(movementAnalysis, mapResolution).filter((node) => node.count >= corridorMinimum(minOverlap)) : []),
+  [movementAnalysis, movementLayers.convergence, mapResolution, minOverlap]);
+  interactionRef.current = { analysis: movementAnalysis, nodes: movementNodes, layers: movementLayers, settings: movementSettings, routes: movementRoutes, selection: movementSelection };
 
   useEffect(() => {
     let destroyed = false;
@@ -114,6 +140,14 @@ export default function ArcGISCommunityMap({
           if (journey.photoId) journey.photoAvailable = Boolean(map.findLayerById(journey.photoId));
         });
         map.allLayers.forEach((layer) => initialVisibilityRef.current.set(layer.id, layer.visible));
+        const routeGraphics = new GraphicsLayer({ id: ROUTE_GRAPHICS_LAYER_ID, listMode: 'hide' });
+        map.add(routeGraphics);
+        routeGraphicsRef.current = routeGraphics;
+        // MapView.graphics is above every map layer; keep routes in a layer below the original photo layers.
+        Object.values(CASE_STUDIES).forEach(({ photoId }) => {
+          const layer = photoId && map.findLayerById(photoId);
+          if (layer && map.layers.includes(layer)) map.reorder(layer, map.layers.length - 1);
+        });
         basemapsRef.current.original = map.basemap;
         callbacksRef.current.onJourneys(journeys.map(({ layer, ...journey }) => journey));
         callbacksRef.current.onCatalogStatus('ready');
@@ -162,68 +196,233 @@ export default function ArcGISCommunityMap({
       basemapRequestRef.current += 1;
       if (view) view.destroy();
       viewRef.current = null;
+      routeGraphicsRef.current = null;
     };
   }, []);
 
   useEffect(() => {
     if (!ready || movementView || !importedRoutes?.length) return undefined;
-    const view = viewRef.current;
+    const graphicsLayer = routeGraphicsRef.current;
     const colors = { walking: '#4E5894', running: '#E76D6F', cycling: '#E2D489' };
     const graphics = importedRoutes.filter((journey) => selectedActivities.includes(journey.activity) && journey.paths?.length).map((journey) => new Graphic({
       geometry: { type: 'polyline', paths: journey.paths, spatialReference: { wkid: 4326 } },
       symbol: { type: 'simple-line', color: colors[journey.activity], width: 4 },
     }));
-    view.graphics.addMany(graphics);
-    return () => view.graphics.removeMany(graphics);
+    graphicsLayer.addMany(graphics);
+    return () => graphicsLayer.removeMany(graphics);
   }, [ready, importedRoutes, selectedActivities, movementView]);
 
   useEffect(() => {
     if (!ready || !movementView) return undefined;
     const view = viewRef.current;
+    const update = () => {
+      const resolution = view.resolution;
+      if (Number.isFinite(resolution) && resolution > 0) setZoomBucket(Math.round(Math.log2(resolution) * 2));
+    };
+    update();
+    const handle = watch(() => view.stationary && view.resolution, update);
+    return () => handle.remove();
+  }, [ready, movementView]);
+
+  useEffect(() => {
+    if (!movementAnalysis) {
+      callbacksRef.current.onMovementSummary?.(null);
+      return;
+    }
+    callbacksRef.current.onMovementSummary?.(summarizeMovement(movementAnalysis, minOverlap, mapResolution));
+  }, [movementAnalysis, minOverlap, mapResolution]);
+
+  const densityShown = ready && movementView && movementLayers.density && Boolean(movementAnalysis?.density);
+  useEffect(() => {
+    if (!densityShown) return undefined;
+    const map = viewRef.current.map;
+    const layer = new MediaLayer({ id: DENSITY_LAYER_ID, title: 'Movement density', listMode: 'hide', source: [] });
+    map.add(layer, 0);
+    densityLayerRef.current = layer;
+    return () => {
+      densityLayerRef.current = null;
+      map.remove(layer);
+    };
+  }, [densityShown]);
+
+  useEffect(() => {
+    const layer = densityLayerRef.current;
+    const density = movementAnalysis?.density;
+    if (!densityShown || !layer || !density) return;
+    const canvas = document.createElement('canvas');
+    canvas.width = density.cols;
+    canvas.height = density.rows;
+    const context = canvas.getContext('2d');
+    if (!context) return;
+    context.putImageData(new ImageData(colorizeDensity(density, { intensity: intensity.density, minOverlap }), density.cols, density.rows), 0, 0);
+    const element = new ImageElement({
+      image: canvas,
+      georeference: new ExtentAndRotationGeoreference({
+        extent: new Extent({ xmin: density.xmin, ymin: density.ymin, xmax: density.xmax, ymax: density.ymax, spatialReference: { wkid: 3857 } }),
+      }),
+    });
+    layer.source.elements.removeAll();
+    layer.source.elements.add(element);
+  }, [densityShown, movementAnalysis, intensity.density, minOverlap]);
+
+  const selectedKey = movementSelection?.key;
+  const selectedType = movementSelection?.type;
+  const selectedX = movementSelection?.x;
+  const selectedY = movementSelection?.y;
+  useEffect(() => {
+    if (!ready || !movementView) return undefined;
+    const graphicsLayer = routeGraphicsRef.current;
     const graphics = [];
-    if (movementLayers.heatmap) {
-      const densityPaths = new Map();
-      movementAnalysis.samples.forEach((sample) => {
-        const level = Math.min(sample.density, 5);
-        if (!densityPaths.has(level)) densityPaths.set(level, []);
-        densityPaths.get(level).push([sample.a, sample.b]);
-      });
-      [...densityPaths].sort(([a], [b]) => a - b).forEach(([level, paths]) => {
+    const polyline = (paths) => ({ type: 'polyline', paths, spatialReference: { wkid: 3857 } });
+    const highlighted = highlightedJourneyId && movementRoutes.find((journey) => journey.id === highlightedJourneyId);
+    if (movementLayers.corridors && movementAnalysis) {
+      corridorPaths(movementAnalysis, minOverlap).forEach(({ level, paths }) => graphics.push(new Graphic({
+        geometry: polyline(paths),
+        symbol: {
+          type: 'simple-line', color: [...INK, Math.min(1, 0.5 * intensity.corridors + 0.1)], cap: 'round', join: 'round',
+          width: Math.max(1, corridorWidth(level, movementAnalysis.maxOverlap) * intensity.corridors),
+        },
+        attributes: { movementLayer: 'corridors', level },
+      })));
+    }
+    if (movementLayers.traces) {
+      movementRoutes.forEach((journey) => journey.geometries.forEach((geometry) => {
+        const base = selectedJourneyId ? 0.9 : 0.48;
+        const alpha = Math.min(1, base * intensity.traces * (highlighted && highlighted !== journey ? 0.45 : 1));
         graphics.push(new Graphic({
-          geometry: { type: 'polyline', paths, spatialReference: { wkid: 3857 } },
-          symbol: { type: 'simple-line', color: [113, 92, 82, 0.04 + level * 0.025], width: 9 + level * 2, cap: 'round', join: 'round' },
-          attributes: { movementLayer: 'heatmap' },
+          geometry,
+          symbol: { type: 'simple-line', color: [...MOVEMENT_COLORS[journey.activity], alpha], width: selectedJourneyId ? 3 : 1.8, cap: 'round', join: 'round' },
+          attributes: { movementLayer: 'traces', journeyId: journey.id },
+        }));
+      }));
+    }
+    if (highlighted) {
+      if (movementLayers.corridors && movementAnalysis) {
+        corridorPaths(movementAnalysis, minOverlap, highlighted.id).forEach(({ level, paths }) => graphics.push(new Graphic({
+          geometry: polyline(paths),
+          symbol: {
+            type: 'simple-line', color: [...INK, 0.85], cap: 'round', join: 'round',
+            width: Math.max(1, corridorWidth(level, movementAnalysis.maxOverlap) * intensity.corridors),
+          },
+          attributes: { movementLayer: 'highlight', journeyId: highlighted.id },
+        })));
+      }
+      highlighted.geometries.forEach((geometry) => {
+        graphics.push(new Graphic({
+          geometry, symbol: { type: 'simple-line', color: [...CREAM, 0.95], width: 8, cap: 'round', join: 'round' },
+          attributes: { movementLayer: 'highlight', journeyId: highlighted.id },
+        }));
+        graphics.push(new Graphic({
+          geometry, symbol: { type: 'simple-line', color: [...MOVEMENT_COLORS[highlighted.activity], 1], width: 4, cap: 'round', join: 'round' },
+          attributes: { movementLayer: 'highlight', journeyId: highlighted.id },
         }));
       });
     }
-    if (movementLayers.hierarchy) {
-      const corridorPaths = new Map();
-      movementAnalysis.samples.forEach((sample) => {
-        const level = Math.min(sample.corridors, 5);
-        if (!corridorPaths.has(level)) corridorPaths.set(level, []);
-        corridorPaths.get(level).push([sample.a, sample.b]);
-      });
-      [...corridorPaths].sort(([a], [b]) => a - b).forEach(([level, paths]) => {
+    if (movementLayers.convergence) {
+      const scale = intensity.convergence;
+      [...movementNodes].reverse().forEach((node) => {
+        const size = Math.max(10, nodeDiameter(node.count) * scale);
+        const geometry = { type: 'point', x: node.x, y: node.y, spatialReference: { wkid: 3857 } };
         graphics.push(new Graphic({
-          geometry: { type: 'polyline', paths, spatialReference: { wkid: 3857 } },
-          symbol: { type: 'simple-line', color: [72, 64, 61, 0.42], width: 0.8 + level * 1.15, cap: 'round', join: 'round' },
-          attributes: { movementLayer: 'hierarchy' },
+          geometry,
+          symbol: { type: 'simple-marker', style: 'circle', color: [...CREAM, 0.92], size, outline: { color: [...INK, 0.9], width: 1.6 } },
+          attributes: { movementLayer: 'convergence', nodeId: node.id, journeys: node.count },
+        }));
+        graphics.push(new Graphic({
+          geometry,
+          symbol: {
+            type: 'text', text: String(node.count), color: [57, 50, 48, 1], verticalAlignment: 'middle', horizontalAlignment: 'center',
+            font: { size: Math.min(15, 8 + size / 6), family: LABEL_FONT, weight: 'bold' },
+          },
+          attributes: { movementLayer: 'convergence', nodeId: node.id },
         }));
       });
     }
-    if (movementLayers.traces) movementRoutes.forEach((journey) => journey.geometries.forEach((geometry) => graphics.push(new Graphic({
-      geometry,
-      symbol: { type: 'simple-line', color: [...MOVEMENT_COLORS[journey.activity], selectedJourneyId ? 0.9 : 0.48], width: selectedJourneyId ? 3 : 1.8, cap: 'round', join: 'round' },
-      attributes: { movementLayer: 'traces', journeyId: journey.id },
-    }))));
-    if (movementLayers.convergence) movementAnalysis.nodes.forEach((node) => graphics.push(new Graphic({
-      geometry: { type: 'point', x: node.x, y: node.y, spatialReference: { wkid: 3857 } },
-      symbol: { type: 'simple-marker', style: 'circle', color: '#f3ede0', size: Math.min(7 + node.density, 12), outline: { color: [72, 64, 61, 0.8], width: 1.3 } },
-      attributes: { movementLayer: 'convergence' },
-    })));
-    view.graphics.addMany(graphics);
-    return () => view.graphics.removeMany(graphics);
-  }, [ready, movementView, movementLayers, movementRoutes, movementAnalysis, selectedJourneyId]);
+    if (selectedKey && Number.isFinite(selectedX)) {
+      const node = selectedType === 'convergence' && movementNodes.find((item) => item.id === selectedKey);
+      const size = node ? Math.max(10, nodeDiameter(node.count) * intensity.convergence) + 12 : 18;
+      graphics.push(new Graphic({
+        geometry: { type: 'point', x: selectedX, y: selectedY, spatialReference: { wkid: 3857 } },
+        symbol: { type: 'simple-marker', style: 'circle', color: [0, 0, 0, 0], size, outline: { color: [...INK, 1], width: 2.4 } },
+        attributes: { movementLayer: 'selection' },
+      }));
+    }
+    graphicsLayer.addMany(graphics);
+    return () => graphicsLayer.removeMany(graphics);
+  }, [ready, movementView, movementLayers, movementRoutes, movementAnalysis, movementNodes, minOverlap, intensity, highlightedJourneyId, selectedJourneyId, selectedKey, selectedType, selectedX, selectedY]);
+
+  useEffect(() => {
+    if (!ready || !movementView) return undefined;
+    const view = viewRef.current;
+    const selectNode = (node) => {
+      const request = ++selectionRequestRef.current;
+      const { analysis, routes } = interactionRef.current;
+      const base = { type: 'convergence', key: node.id, x: node.x, y: node.y, journeyIds: node.journeyIds, count: node.count };
+      const publish = (memories) => {
+        if (request === selectionRequestRef.current) callbacksRef.current.onMovementSelect?.({ ...base, memories });
+      };
+      publish({ status: 'loading', items: [] });
+      const sources = journeysRef.current
+        .filter((journey) => journey.photoId && routes.some((route) => route.id === journey.id))
+        .map((journey) => ({ layer: view.map.findLayerById(journey.photoId), journeyId: journey.id }))
+        .filter((source) => source.layer);
+      loadNearbyMemories(sources, { x: node.x, y: node.y, distance: Math.min(250, Math.max(60, node.radius * analysis.k)) })
+        .then((items) => publish({ status: 'ready', items }))
+        .catch((memoryError) => {
+          console.error('Unable to load memories near the convergence.', memoryError);
+          publish({ status: 'error', items: [] });
+        });
+    };
+    selectNodeRef.current = selectNode;
+    const handle = view.on('click', (event) => {
+      const { analysis, nodes, layers, settings, selection } = interactionRef.current;
+      const point = event.mapPoint;
+      const resolution = view.resolution || 1;
+      if (point && analysis && layers.convergence) {
+        const node = findNodeAt(nodes, point.x, point.y, (item) => (Math.max(10, nodeDiameter(item.count) * settings.intensity.convergence) / 2 + 4) * resolution);
+        if (node) {
+          event.stopPropagation?.();
+          selectNode(node);
+          return;
+        }
+      }
+      if (point && analysis && layers.corridors) {
+        const corridor = findCorridorAt(analysis, point.x, point.y, 10 * resolution, settings.minOverlap);
+        if (corridor) {
+          event.stopPropagation?.();
+          selectionRequestRef.current += 1;
+          callbacksRef.current.onMovementSelect?.({
+            type: 'corridor', key: `corridor:${Math.round(corridor.x)}:${Math.round(corridor.y)}`, x: corridor.x, y: corridor.y,
+            journeyIds: corridor.journeyIds, count: corridor.level,
+          });
+          return;
+        }
+      }
+      if (selection) {
+        selectionRequestRef.current += 1;
+        callbacksRef.current.onMovementSelect?.(null);
+      }
+    });
+    return () => {
+      selectionRequestRef.current += 1;
+      handle.remove();
+    };
+  }, [ready, movementView]);
+
+  // Selections follow the analysis: nodes are re-resolved as zoom reclusters them and dropped when they vanish.
+  useEffect(() => {
+    const { selection } = interactionRef.current;
+    const selectNode = selectNodeRef.current;
+    if (!selection) return;
+    if (selection.type === 'corridor') {
+      callbacksRef.current.onMovementSelect?.(null);
+      return;
+    }
+    if (movementNodes.some((node) => node.id === selection.key)) return;
+    const replacement = findNodeAt(movementNodes, selection.x, selection.y, (node) => node.radius * 1.5);
+    if (replacement && selectNode) selectNode(replacement);
+    else callbacksRef.current.onMovementSelect?.(null);
+  }, [movementNodes, movementAnalysis, movementLayers.corridors]);
 
   useEffect(() => {
     if (!ready) return;
@@ -232,7 +431,7 @@ export default function ArcGISCommunityMap({
     const photos = new Map(Object.values(CASE_STUDIES).map((study) => [study.photoId, study]));
     const routeIds = new Set(journeys.map((journey) => journey.id));
     forEachOperationalLayer(map.layers, (layer) => {
-      if (layer.layers || routeIds.has(layer.id) || photos.has(layer.id)) return;
+      if (layer.layers || routeIds.has(layer.id) || photos.has(layer.id) || layer.id === DENSITY_LAYER_ID || layer.id === ROUTE_GRAPHICS_LAYER_ID) return;
       showLayer(layer, movementView || (selectedJourneyId && !showMapContext) ? false : initialVisibilityRef.current.get(layer.id));
     });
     journeys.forEach((journey) => {
@@ -243,48 +442,12 @@ export default function ArcGISCommunityMap({
     });
     photos.forEach((study, photoId) => {
       const matchingJourney = journeys.find((journey) => journey.photoId === photoId);
-      const visible = showPictures && matchingJourney && (selectedJourneyId
+      const visible = showPictures && !movementView && matchingJourney && (selectedJourneyId
         ? matchingJourney.id === selectedJourneyId
         : selectedActivities.includes(study.activity) && (!visibleJourneyIds || visibleJourneyIds.includes(matchingJourney.id)));
       showLayer(map.findLayerById(photoId), Boolean(visible));
     });
   }, [ready, selectedActivities, showPictures, showMapContext, selectedJourneyId, visibleJourneyIds, movementView]);
-
-  useEffect(() => {
-    if (!ready || !movementView) return undefined;
-    const map = viewRef.current.map;
-    let cancelled = false;
-    const originals = [];
-    Promise.all(journeysRef.current.filter((journey) => journey.photoAvailable).map(async (journey) => {
-      const layer = map.findLayerById(journey.photoId);
-      await layer.load();
-      return layer;
-    })).then((layers) => {
-      if (cancelled) return;
-      layers.forEach((layer) => {
-        const renderer = layer.renderer?.clone();
-        if (renderer?.type !== 'simple' || renderer.symbol?.type !== 'simple-marker') return;
-        originals.push({ layer, renderer: layer.renderer, minScale: layer.minScale });
-        renderer.symbol.color = '#f3ede0';
-        renderer.symbol.size = 5;
-        renderer.symbol.outline = { color: '#625b50', width: 1 };
-        renderer.visualVariables = (renderer.visualVariables || []).filter((variable) => variable.type !== 'size');
-        layer.renderer = renderer;
-        layer.minScale = 0;
-      });
-    }).catch((markerError) => {
-      if (cancelled) return;
-      console.error('Unable to style movement view markers.', markerError);
-      setError('Movement view markers could not be styled.');
-    });
-    return () => {
-      cancelled = true;
-      originals.forEach(({ layer, renderer, minScale }) => {
-        layer.renderer = renderer;
-        layer.minScale = minScale;
-      });
-    };
-  }, [ready, movementView]);
 
   useEffect(() => {
     if (!ready || !personalAtlas) return undefined;
@@ -308,16 +471,14 @@ export default function ArcGISCommunityMap({
     })).then((layers) => {
       if (cancelled) return;
       layers.forEach(({ layer, renderer }) => {
-        const index = map.layers.indexOf(layer);
-        if (index < 0) throw new Error('A journey marker layer is not in the map layer collection.');
-        originalLayers.push({ layer, renderer: layer.renderer, minScale: layer.minScale, index });
+        if (!map.layers.includes(layer)) throw new Error('A journey marker layer is not in the map layer collection.');
+        originalLayers.push({ layer, renderer: layer.renderer, minScale: layer.minScale });
       });
       layers.forEach(({ layer, renderer }) => {
         renderer.symbol.color = 'white';
         renderer.visualVariables = (renderer.visualVariables || []).filter((variable) => variable.type !== 'size');
         layer.renderer = renderer;
         layer.minScale = 0;
-        map.layers.reorder(layer, map.layers.length - 1);
       });
     }).catch((layerError) => {
       if (cancelled) return;
@@ -327,10 +488,9 @@ export default function ArcGISCommunityMap({
     return () => {
       cancelled = true;
       view.popupEnabled = popupEnabled;
-      originalLayers.sort((a, b) => a.index - b.index).forEach(({ layer, renderer, minScale, index }) => {
+      originalLayers.forEach(({ layer, renderer, minScale }) => {
         layer.renderer = renderer;
         layer.minScale = minScale;
-        map.layers.reorder(layer, index);
       });
     };
   }, [ready, personalAtlas, visibleJourneyIds]);
@@ -587,7 +747,7 @@ export default function ArcGISCommunityMap({
   }, [ready, selectedJourneyId]);
 
   useEffect(() => {
-    if (!ready || !selectedJourneyId || !interactiveMarkers) return undefined;
+    if (!ready || !selectedJourneyId || !interactiveMarkers || movementView) return undefined;
     const journey = journeysRef.current.find((entry) => entry.id === selectedJourneyId);
     const view = viewRef.current;
     const map = view.map;
@@ -602,23 +762,19 @@ export default function ArcGISCommunityMap({
     let request = 0;
     let originalMinScale;
     let originalRenderer;
-    let originalIndex;
     layer.load().then(() => {
       if (cancelled) return;
       const renderer = layer.renderer?.clone();
       if (renderer?.type !== 'simple' || renderer.symbol?.type !== 'simple-marker') {
         throw new Error('The journey marker renderer is not a simple marker renderer.');
       }
-      const index = map.layers.indexOf(layer);
-      if (index < 0) throw new Error('The journey marker layer is not in the map layer collection.');
+      if (!map.layers.includes(layer)) throw new Error('The journey marker layer is not in the map layer collection.');
       originalRenderer = layer.renderer;
       originalMinScale = layer.minScale;
-      originalIndex = index;
       renderer.symbol.color = 'white';
       renderer.visualVariables = (renderer.visualVariables || []).filter((variable) => variable.type !== 'size');
       layer.renderer = renderer;
       layer.minScale = 0;
-      map.layers.reorder(layer, map.layers.length - 1);
     }).catch((layerError) => {
       if (cancelled) return;
       console.error('Unable to load journey markers.', layerError);
@@ -644,12 +800,11 @@ export default function ArcGISCommunityMap({
       view.popupEnabled = popupEnabled;
       if (originalMinScale !== undefined) layer.minScale = originalMinScale;
       if (originalRenderer) layer.renderer = originalRenderer;
-      if (originalIndex !== undefined) map.layers.reorder(layer, originalIndex);
     };
-  }, [ready, selectedJourneyId, interactiveMarkers]);
+  }, [ready, selectedJourneyId, interactiveMarkers, movementView]);
 
   useEffect(() => {
-    if (!ready || !selectedJourneyId || !interactiveMarkers) return undefined;
+    if (!ready || !selectedJourneyId || !interactiveMarkers || movementView) return undefined;
     const journey = journeysRef.current.find((entry) => entry.id === selectedJourneyId);
     const view = viewRef.current;
     const layer = journey?.photoId && view.map.findLayerById(journey.photoId);
@@ -694,7 +849,7 @@ export default function ArcGISCommunityMap({
       cancelled = true;
       graphics.removeMany(selectionGraphics);
     };
-  }, [ready, selectedJourneyId, interactiveMarkers, activeMarkerIds]);
+  }, [ready, selectedJourneyId, interactiveMarkers, activeMarkerIds, movementView]);
 
   useEffect(() => {
     if (!ready || !basemapChoice) return undefined;

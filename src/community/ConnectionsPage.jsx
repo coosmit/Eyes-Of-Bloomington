@@ -1,6 +1,7 @@
 import { useCallback, useState } from 'react';
 import { CASE_STUDIES } from './journeys';
 import ActivitySymbol from './ActivitySymbol';
+import Arrow from './Arrow';
 import { AuthorizationModal, FieldGuide, formatSync, PlatformPanel } from './ConnectionComponents';
 import { CONNECTIONS_KEY, readConnectionState } from './connectionStorage';
 import './ConnectionsPage.css';
@@ -58,7 +59,7 @@ export default function ConnectionsPage({ Brand }) {
   const activePlatform = platforms.find((platform) => platform.id === authorization);
 
   return <main className="connections-page">
-    <header className="page-header connections-header"><Brand /><nav aria-label="Connections navigation"><a href="#/connections" aria-current="page">CONNECTIONS</a><a href="#/import">＋ IMPORT A JOURNEY</a><a href="#/your-activity">YOUR ACTIVITY ↗</a></nav></header>
+    <header className="page-header connections-header"><Brand /><nav aria-label="Connections navigation"><a href="#/connections" aria-current="page">CONNECTIONS</a><a href="#/import">＋ IMPORT A JOURNEY</a><a href="#/your-activity">YOUR ACTIVITY <Arrow /></a></nav></header>
     <div className="connections-content">
       <div className="connections-intro"><p className="connection-kicker">YOUR CONNECTED ECOSYSTEM</p><h1>Stay connected.</h1><p>Bring your journeys together, wherever they begin.</p><span className="connection-prototype">PROTOTYPE / ALL CONNECTIONS &amp; SYNCS ARE SIMULATED</span></div>
       {error && !authorization && <p className="connection-error" role="alert">{error}</p>}
@@ -79,12 +80,12 @@ export default function ConnectionsPage({ Brand }) {
       <section className="connections-section preferences-section" aria-labelledby="preferences-title">
         <div className="connection-section-heading"><div><p className="connection-kicker">03 / MAKE IT YOURS</p><h2 id="preferences-title">Synchronization preferences<span className="connection-period">.</span></h2></div><p>Preferences are saved here as a concept; no automatic transfer or import takes place.</p></div>
         <div className="preference-list">{preferences.map((preference) => <label className="preference-row" key={preference.id}><span><strong>{preference.label}</strong><small>{preference.detail}</small></span><input type="checkbox" role="switch" checked={data.preferences[preference.id]} disabled={storage.locked} onChange={(event) => commit({ ...data, preferences: { ...data.preferences, [preference.id]: event.target.checked } })} /><span className="preference-switch" aria-hidden="true" /></label>)}</div>
-        <p className="connection-privacy">Journeys would be private by default. Sharing remains a separate, intentional step in <a href="#/import">Import a Journey ↗</a>.</p>
+        <p className="connection-privacy">Journeys would be private by default. Sharing remains a separate, intentional step in <a href="#/import">Import a Journey <Arrow /></a>.</p>
       </section>
 
       <section className="connections-section" aria-labelledby="sync-activity-title">
         <div className="connection-section-heading"><div><p className="connection-kicker">04 / A RECORD OF CONNECTION</p><h2 id="sync-activity-title">Recent synchronization activity<span className="connection-period">.</span></h2></div><p>Simulated activity stored only in this browser.</p></div>
-        {data.log.length === 0 ? <p className="connection-empty">Your simulated connection and synchronization activity will appear here.</p> : <ol className="connection-log">{data.log.map((item) => <li key={item.id}><span className="connection-log-icon">{item.activity ? <ActivitySymbol activity={item.activity} className="connection-symbol" /> : <span aria-hidden="true">↗</span>}</span><span>{item.message}</span><time dateTime={item.at}>{formatSync(item.at)}</time></li>)}</ol>}
+        {data.log.length === 0 ? <p className="connection-empty">Your simulated connection and synchronization activity will appear here.</p> : <ol className="connection-log">{data.log.map((item) => <li key={item.id}><span className="connection-log-icon">{item.activity ? <ActivitySymbol activity={item.activity} className="connection-symbol" /> : <Arrow />}</span><span>{item.message}</span><time dateTime={item.at}>{formatSync(item.at)}</time></li>)}</ol>}
       </section>
     </div>
     <footer className="connections-footer"><span>AN ATLAS OF PERSONAL MOVEMENT</span><Brand /><span>BLOOMINGTON, IN · 39°09' N · 86°32' W</span></footer>
