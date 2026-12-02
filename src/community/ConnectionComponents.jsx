@@ -15,20 +15,8 @@ export function BluetoothIcon() {
 }
 
 export function FieldGuideImage() {
-  return <div className="guide-image-placeholder" role="img" aria-label="Field Guide device image placeholder, replace with device photography">
-    <span className="guide-image-label">FIELD GUIDE / IMAGE PLACEHOLDER</span>
-    <svg viewBox="0 0 380 400" aria-hidden="true">
-      <path d="M36 335h308M75 354h230" fill="none" stroke="#babbb0" strokeWidth="1" />
-      <rect x="100" y="27" width="180" height="294" rx="8" fill="#34302d" />
-      <rect x="109" y="36" width="162" height="275" rx="4" fill="#e1dfd3" />
-      <rect x="122" y="54" width="136" height="190" fill="#f3f0e7" stroke="#aaa99e" />
-      <path d="M122 95h136M122 135h136M122 175h136M157 54v190M192 54v190M227 54v190" fill="none" stroke="#d3d3c9" />
-      <path d="M134 222l28-38 25 6 22-50 37-24" fill="none" stroke="#4e5894" strokeWidth="5" />
-      <circle cx="134" cy="222" r="6" fill="#4e5894" /><rect x="203" y="134" width="12" height="12" fill="#e76d6f" />
-      <path d="M246 105l8 14h-16z" fill="#e2d489" />
-      <circle cx="190" cy="277" r="14" fill="none" stroke="#777b72" />
-    </svg>
-    <span className="guide-image-caption">REPLACE WITH YOUR OWN DEVICE PHOTOGRAPHY <Arrow /></span>
+  return <div className="guide-image">
+    <img src="/Photos/Data/Field_Guide_Screen_Composite.png" alt="Eyes of Bloomington Field Guide device" />
   </div>;
 }
 

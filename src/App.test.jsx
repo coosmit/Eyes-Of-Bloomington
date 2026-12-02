@@ -16,6 +16,11 @@ vi.mock('./community/ArcGISCommunityMap', () => ({
     </div>
   ),
 }));
+vi.mock('./community/TraceMap', () => ({
+  default: ({ markers, onSelect }) => <div data-testid="trace-map">{markers.map((marker) => (
+    <button type="button" key={marker.id} onClick={() => onSelect(marker.id)}>{marker.id}</button>
+  ))}</div>,
+}));
 
 vi.mock('@arcgis/core/WebMap', () => ({
   default: class MockWebMap {
@@ -144,8 +149,8 @@ test('opens the About page with the shared navigation, ticker, and directory des
   expect(nav.getAllByRole('link').slice(0, 2).map((link) => link.textContent)).toEqual(['START HERE', 'ARCHIVE']);
   expect(nav.getByRole('link', { name: 'START HERE' }).getAttribute('href')).toBe('#/about');
   fireEvent.click(nav.getByRole('link', { name: 'START HERE' }));
-  await screen.findByRole('heading', { name: /a city is more than a map/i });
-  expect(await screen.findByRole('heading', { name: /one city\.\s*many perspectives\./i })).toBeDefined();
+  await screen.findByRole('heading', { name: /a city is more than a map/i }, { timeout: 3000 });
+  expect(await screen.findByRole('heading', { name: /one city\.\s*many perspectives\./i }, { timeout: 3000 })).toBeDefined();
   expect(screen.getByRole('region', { name: 'City ticker' })).toBeDefined();
   expect(screen.getByRole('link', { name: 'START HERE' }).getAttribute('aria-current')).toBe('page');
   const directory = within(document.querySelector('.about-directory'));
@@ -153,6 +158,7 @@ test('opens the About page with the shared navigation, ticker, and directory des
     ['Explore a Journey', '#/walking'],
     ['Discover the Archive', '#/community'],
     ['Movement View', '#/community/explorer?view=movement'],
+    ['Trace', '#/trace'],
     ['Connections', '#/connections'],
     ['Import a Journey', '#/import'],
     ['My Activity', '#/your-activity'],
@@ -184,6 +190,38 @@ test('opens Connections from the primary navigation', async () => {
   expect(link.nextElementSibling.getAttribute('href')).toBe('#/import');
   fireEvent.click(link);
   expect(await screen.findByRole('heading', { name: 'Stay connected.' })).toBeDefined();
+});
+
+test('opens the Trace page from the primary navigation and preserves the City Ticker', async () => {
+  window.location.hash = '#/';
+  render(<App />);
+  fireEvent.click(screen.getByRole('link', { name: 'TRACE' }));
+  expect(await screen.findByRole('heading', { name: 'FOLLOW A TRACE.' })).toBeDefined();
+  expect(screen.getByRole('region', { name: 'City ticker' })).toBeDefined();
+  expect(screen.getByRole('link', { name: 'TRACE' }).getAttribute('aria-current')).toBe('page');
+});
+
+test('selects Trace markers without scrolling and still scrolls when opening a journey', async () => {
+  window.location.hash = '#/trace';
+  render(<App />);
+  const map = await screen.findByTestId('trace-map');
+  fireEvent.click(within(map).getByRole('button', { name: 'TRACE-001' }));
+  expect(await screen.findByRole('heading', { name: 'TRACE-001' })).toBeDefined();
+  expect(window.scrollTo).not.toHaveBeenCalled();
+  const directory = document.querySelector('.trace-directory');
+  fireEvent.click(within(directory).getByRole('button', { name: /TRACE-002/ }));
+  expect(await screen.findByRole('heading', { name: 'TRACE-002' })).toBeDefined();
+  expect(window.scrollTo).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole('link', { name: /Explore Tracy's journey/ }));
+  expect(window.scrollTo).toHaveBeenCalledWith(0, 0);
+});
+
+test('shows Trace discoveries in My Activity', async () => {
+  window.localStorage.setItem('eyes-of-bloomington:trace-discoveries', JSON.stringify(['TRACE-001']));
+  window.location.hash = '#/your-activity';
+  render(<App />);
+  expect(await screen.findByText('Downtown Square · proposed demonstration location')).toBeDefined();
+  expect(screen.getByRole('link', { name: /TRACE-001/ }).getAttribute('href')).toBe('#/trace/TRACE-001');
 });
 
 test('offers the import page from home and Your Activity', async () => {

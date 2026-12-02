@@ -45,10 +45,8 @@
 .connection-journey-selection input { accent-color: #4e5894; }
 .connection-journey-selection label span { display: grid; gap: 4px; font-size: 13px; }
 .connection-journey-selection small { color: #777b73; text-transform: capitalize; }
-.guide-image-placeholder { min-height: 520px; background: #dedfd4; border-left: 1px solid #aaa99e; display: flex; flex-direction: column; justify-content: space-between; padding: 25px; }
-.guide-image-placeholder > svg { width: min(100%, 440px); max-height: 450px; align-self: center; }
-.guide-image-label, .guide-image-caption { font-size: 9px; font-weight: 700; letter-spacing: .12em; color: #666b63; }
-.guide-image-caption { align-self: flex-end; text-align: right; }
+.guide-image { min-height: 520px; background: #dedfd4; border-left: 1px solid #aaa99e; display: flex; align-items: center; justify-content: center; overflow: hidden; }
+.guide-image img { display: block; width: 100%; height: 100%; object-fit: contain; }
 .connections-section { margin-top: 96px; border-top: 1px solid #aaa99e; padding-top: 25px; }
 .connection-section-heading { display: flex; align-items: end; justify-content: space-between; gap: 25px; margin-bottom: 34px; }
 .connection-section-heading h2 { font-size: clamp(30px, 3.5vw, 46px); line-height: 1; letter-spacing: -.045em; margin: 12px 0 0; }
@@ -102,8 +100,7 @@
   .connections-content { padding: 48px 0 70px; }
   .connections-intro { margin-bottom: 40px; }
   .connection-guide { grid-template-columns: 1fr; }
-  .guide-image-placeholder { grid-row: 1; min-height: 330px; border-left: 0; border-bottom: 1px solid #aaa99e; }
-  .guide-image-placeholder > svg { max-height: 260px; }
+  .guide-image { grid-row: 1; min-height: 330px; border-left: 0; border-bottom: 1px solid #aaa99e; }
   .guide-copy > .connection-kicker { margin-bottom: 28px; }
   .guide-facts { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .connections-section { margin-top: 65px; }

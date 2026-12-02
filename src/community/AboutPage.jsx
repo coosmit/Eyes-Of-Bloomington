@@ -7,9 +7,10 @@ const directory = [
   { number: '01', title: 'Explore a Journey', path: '/walking', icon: 'walking', description: 'Experience Bloomington through recorded walking, running, and cycling journeys, accompanied by interactive maps, photographs, and video.' },
   { number: '02', title: 'Discover the Archive', path: '/community', icon: 'archive', description: 'Explore individual journeys and the growing collection of personal perspectives throughout Bloomington.' },
   { number: '03', title: 'Movement View', path: '/community/explorer?view=movement', icon: 'movement', description: 'Reimagine Bloomington through collective movement, revealing shared corridors, movement density, and overlapping journeys.' },
-  { number: '04', title: 'Connections', path: '/connections', icon: 'connections', description: 'Explore ways to connect the digital atlas with the Field Guide and external activity platforms.', note: 'Connections and synchronization are simulated.' },
-  { number: '05', title: 'Import a Journey', path: '/import', icon: 'import', description: 'Contribute your own recorded movements and personal experiences to the atlas.', note: 'Imports and contributions stay on this device.' },
-  { number: '06', title: 'My Activity', path: '/your-activity', icon: 'activity', description: 'Revisit previously explored journeys and view your personal collection.', note: 'Your activity is stored in this browser.' },
+  { number: '04', title: 'Trace', path: '/trace', icon: 'trace', description: 'Explore proposed Trace Marker locations and connect physical places to recorded journeys.', note: 'Demonstration locations are not confirmed installations.' },
+  { number: '05', title: 'Connections', path: '/connections', icon: 'connections', description: 'Explore ways to connect the digital atlas with the Field Guide and external activity platforms.', note: 'Connections and synchronization are simulated.' },
+  { number: '06', title: 'Import a Journey', path: '/import', icon: 'import', description: 'Contribute your own recorded movements and personal experiences to the atlas.', note: 'Imports and contributions stay on this device.' },
+  { number: '07', title: 'My Activity', path: '/your-activity', icon: 'activity', description: 'Revisit previously explored journeys and view your personal collection.', note: 'Your activity is stored in this browser.' },
 ];
 
 function routeArtwork() {
@@ -47,6 +48,7 @@ function DirectoryIcon({ icon }) {
     archive: <><path d="M4 8h20v16H4zM8 4h12M9 13h10M9 17h10" /></>,
     movement: <><path d="M3 19h8V9h7v10h7M3 12h5M21 7v7" /><circle cx="11" cy="19" r="2" /><circle cx="18" cy="9" r="2" /></>,
     connections: <><circle cx="7" cy="14" r="3" /><circle cx="21" cy="7" r="3" /><circle cx="21" cy="21" r="3" /><path d="M10 13l8-5M10 15l8 5" /></>,
+    trace: <><circle cx="7" cy="19" r="3" /><circle cx="21" cy="7" r="3" /><path d="m9.5 17 9-8M12 7h6v6" /></>,
     import: <><path d="M14 4v14M9 9l5-5 5 5M5 19v5h18v-5" /></>,
     activity: <><circle cx="14" cy="14" r="10" /><path d="M14 8v6l4 3" /></>,
   };

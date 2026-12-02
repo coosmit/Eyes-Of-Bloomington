@@ -4,6 +4,9 @@ import { previewPaths } from './journeys';
 import RoutePreview from './RoutePreview';
 import Arrow from './Arrow';
 import { MapErrorBoundary } from './CommunityArchivePage';
+import ActivitySymbol from './ActivitySymbol';
+import { readTraceDiscoveries } from './traceStorage';
+import { traceMarkerById } from './traceMarkers';
 import './ImportJourney.css';
 
 const ArcGISCommunityMap = lazy(() => import('./ArcGISCommunityMap'));
@@ -42,6 +45,7 @@ export default function YourActivityPage({
   const [selectedActivities, setSelectedActivities] = useState(() => activities.map((item) => item.id));
   const [selectedRouteId, setSelectedRouteId] = useState(null);
   const [mapStatus, setMapStatus] = useState('loading');
+  const [traceDiscoveries] = useState(readTraceDiscoveries);
   const displayedExamples = examples.filter((journey) => selectedActivities.includes(journey.activity));
   const selectedExample = displayedExamples.find((journey) => journey.route.layerId === selectedRouteId);
   const toggleActivity = (activity) => {
@@ -105,6 +109,19 @@ export default function YourActivityPage({
                 </a>
               );
             })}
+          </div>
+          <div className="personal-trace-collection" aria-label="Trace Marker discoveries">
+            <div className="personal-trace-heading"><p className="eyebrow">TRACE / YOUR DISCOVERIES</p><a href="#/trace" onClick={(event) => openLink(event, '/trace', navigate)}>Explore the Trace network <Arrow /></a></div>
+            {traceDiscoveries.error && <p className="history-error" role="alert">{traceDiscoveries.error}</p>}
+            {traceDiscoveries.ids.length === 0
+              ? <p className="personal-trace-empty">Markers you save as discovered will appear here. Discoveries are self-reported and stored in this browser.</p>
+              : <ul>{traceDiscoveries.ids.map((id) => {
+                const marker = traceMarkerById[id];
+                return <li key={id}><a href={`#/trace/${id}`} onClick={(event) => openLink(event, `/trace/${id}`, navigate)}>
+                  <ActivitySymbol activity={marker.activity} className="personal-trace-symbol" />
+                  <strong>{marker.id}</strong><span>{marker.location}</span><small>{marker.journeyTitle} · {marker.person}</small><Arrow />
+                </a></li>;
+              })}</ul>}
           </div>
           {importsError && <p role="alert" className="history-error">{importsError}</p>}
         </section>

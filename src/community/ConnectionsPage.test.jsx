@@ -8,6 +8,13 @@ const Brand = () => <a href="#/">Brand</a>;
 beforeEach(() => localStorage.clear());
 afterEach(() => { cleanup(); vi.useRealTimers(); vi.restoreAllMocks(); });
 
+test('shows the imported Field Guide image instead of the placeholder', () => {
+  render(<ConnectionsPage Brand={Brand} />);
+  const image = screen.getByRole('img', { name: 'Eyes of Bloomington Field Guide device' });
+  expect(image.getAttribute('src')).toBe('/Photos/Data/Field_Guide_Screen_Composite.png');
+  expect(screen.queryByText(/image placeholder/i)).toBeNull();
+});
+
 test('simulates pairing, selects archive journeys, syncs and restores the device', () => {
   vi.useFakeTimers();
   const { unmount } = render(<ConnectionsPage Brand={Brand} />);

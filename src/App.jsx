@@ -13,6 +13,7 @@ const ImportJourneyPage = lazy(() => import('./community/ImportJourneyPage'));
 const LocalJourneyPage = lazy(() => import('./community/LocalJourneyPage'));
 const ConnectionsPage = lazy(() => import('./community/ConnectionsPage'));
 const AboutPage = lazy(() => import('./community/AboutPage'));
+const TracePage = lazy(() => import('./community/TracePage'));
 const TimestampCalibrationPage = import.meta.env.DEV
   ? lazy(() => import('./community/TimestampCalibrationPage'))
   : null;
@@ -141,9 +142,9 @@ function App() {
     return () => window.removeEventListener('hashchange', handleRoute);
   }, []);
 
-  const navigate = (next) => {
+  const navigate = (next, { scroll = true } = {}) => {
     window.location.hash = next;
-    window.scrollTo(0, 0);
+    if (scroll) window.scrollTo(0, 0);
   };
 
   const [routePath, routeQuery = ''] = route.split('?');
@@ -248,6 +249,9 @@ function App() {
   }
   if (parts[0] === 'connections') {
     return <Suspense fallback={<p>Loading connections…</p>}><ConnectionsPage Brand={Brand} /></Suspense>;
+  }
+  if (parts[0] === 'trace') {
+    return <Suspense fallback={<p>Loading Trace…</p>}><TracePage markerId={parts[1]} navigate={navigate} header={<AtlasSiteHeader navigate={navigate} imports={imports.entries} current="trace" />} /></Suspense>;
   }
   if (parts[0] === 'about') {
     return <Suspense fallback={<p>Loading about…</p>}><AboutPage navigate={navigate} header={<AtlasSiteHeader navigate={navigate} imports={imports.entries} current="about" />} /></Suspense>;
@@ -413,6 +417,7 @@ function AtlasSiteHeader({ navigate, imports, current }) {
         <nav className="atlas-nav" aria-label="Primary navigation">
           <a className={showIntroGlow ? 'atlas-start-glow' : undefined} href="#/about" aria-current={current === 'about' ? 'page' : undefined}>START HERE</a>
           <a href="#/community">ARCHIVE</a>
+          <a href="#/trace" aria-current={current === 'trace' ? 'page' : undefined}>TRACE</a>
           <a className="atlas-connections-link" href="#/connections">CONNECTIONS</a>
           <a className="atlas-import-link" href="#/import"><span aria-hidden="true">＋</span> IMPORT A JOURNEY</a>
           <a className="atlas-activity-link" href="#/your-activity">YOUR ACTIVITY <Arrow /></a>

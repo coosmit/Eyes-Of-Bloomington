@@ -12,6 +12,10 @@ This project was bootstrapped for you with [Vite](https://vitejs.dev/).
 
 The About page (`#/about`) introduces the project and links to the site's existing experiences. The Movement View entry opens the explorer directly at `#/community/explorer?view=movement`.
 
+### Trace
+
+The Trace page (`#/trace`) maps registered Trace Markers on a separate ArcGIS WebMap instance, with journey route layers hidden so the network is represented by numbered activity markers. Marker records, proposed coordinates, journey links, status, and associated photographs are centralized in `src/community/traceMarkers.js`. All current Bloomington locations are proposed demonstrations and none are confirmed installed or available. Each marker has a shareable hash URL such as `#/trace/TRACE-001`, suitable for an NFC sticker when a physical installation exists. Opening the URL does not establish physical proximity. Visitors may self-report discoveries, stored in local storage and shown in My Activity; this prototype does not verify NFC taps.
+
 The Community Archive and activity archives discover routes from the primary ArcGIS Web Map `fc684cffe014422090d640cbffb97458`. Put route layers inside the Walk, Run, or Cycling group and name them `Activity / Participant Name / Journey Title`. Original case studies and their separate photo layers are associated by their existing Web Map layer IDs; keep those IDs when reorganizing the map. Additional routes are labeled as illustrative prototype contributions.
 
 The archive opens with all routes on the community map. Search and activity filters narrow the journey cards; choosing a card opens that journey's map and documented moments. The full-screen explorer has its own searchable list, activity filters, and basemap selector. Choosing a journey isolates its route and photo layer; returning to the archive retains its search and filter state. The map instance is shared between these views, and alternative appearances use only the basemap from their Web Maps. ArcGIS loading errors are shown in the affected view.
@@ -32,7 +36,7 @@ Contributing is a **local simulation**, not public publishing or synchronization
 
 The Connections page simulates Field Guide pairing, archive journey transfers, and Strava and Garmin Connect authorization and synchronization. No Bluetooth communication, account login, external authorization, automatic import, or actual data transfer takes place. Connection states, selected case-study journeys, preferences, and the recent activity log are stored in this browser's local storage. Preferences are prototypes and do not run background synchronization. Any future imports would be private by default; community contribution remains a separate action in Import a Journey.
 
-The Field Guide artwork is a labeled placeholder in `FieldGuideImage` in [`src/community/ConnectionComponents.jsx`](src/community/ConnectionComponents.jsx); replace it with device photography when available.
+The Field Guide artwork in `FieldGuideImage` in [`src/community/ConnectionComponents.jsx`](src/community/ConnectionComponents.jsx) uses the imported composite image at `public/Photos/Data/Field_Guide_Screen_Composite.png`.
 
 ### Case-study asset audit
 
