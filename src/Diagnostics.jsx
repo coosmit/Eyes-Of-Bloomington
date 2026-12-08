@@ -119,8 +119,39 @@ function measure() {
     below,
     parentOverflow,
     scrollOverflow,
+    containers: containers(),
+    units: probeUnits(),
     elements,
   };
+}
+
+const containerSelectors = ['html', 'body', '#root', 'main', '.home', '.atlas-site-header', '.city-ticker', '.atlas-hero', '.atlas-activities', 'footer'];
+
+function probeUnits() {
+  const probe = document.createElement('div');
+  probe.style.cssText = 'position:absolute;visibility:hidden;pointer-events:none;width:0;padding-bottom:env(safe-area-inset-bottom,0px)';
+  document.body.appendChild(probe);
+  const bottomInset = probe.getBoundingClientRect().height;
+  const sizes = {};
+  ['vh', 'svh', 'lvh', 'dvh'].forEach((unit) => {
+    probe.style.cssText = `position:absolute;visibility:hidden;pointer-events:none;width:0;height:100${unit}`;
+    sizes[unit] = probe.getBoundingClientRect().height;
+  });
+  probe.remove();
+  return { ...sizes, bottomInset };
+}
+
+function containers() {
+  const px = (value) => `${Math.round(value * 10) / 10}`;
+  return containerSelectors.flatMap((selector) => Array.from(document.querySelectorAll(selector)).map((element) => {
+    const style = getComputedStyle(element);
+    const rect = element.getBoundingClientRect();
+    const sides = (prefix) => ['Top', 'Right', 'Bottom', 'Left'].map((side) => style[`${prefix}${side}`]).join(' ');
+    return {
+      label: describe(element),
+      detail: `height ${style.height}; scrollH ${element.scrollHeight}; clientH ${element.clientHeight}; rect ${px(rect.top + window.scrollY)}→${px(rect.bottom + window.scrollY)} (h ${px(rect.height)}); padding ${sides('padding')}; margin ${sides('margin')}; min-height ${style.minHeight}; overflow ${style.overflowX}/${style.overflowY}; ::before ${getComputedStyle(element, '::before').content}; ::after ${getComputedStyle(element, '::after').content}`,
+    };
+  }));
 }
 
 function OverflowList({ title, items }) {
@@ -187,6 +218,9 @@ export default function Diagnostics() {
           <dt>Orientation</dt><dd>{data.orientation}</dd>
           <dt>Document scroll size</dt><dd>{data.documentSize} CSS px</dd>
           <dt>Expected page bottom</dt><dd>{data.pageBottom}</dd>
+          <dt>100vh / svh / lvh / dvh</dt><dd>{['vh', 'svh', 'lvh', 'dvh'].map((unit) => `${unit} ${data.units[unit]}`).join(' · ')}</dd>
+          <dt>Safe-area bottom</dt><dd>{data.units.bottomInset}px</dd>
+          <dt>Extra document height</dt><dd>{document.documentElement.scrollHeight - Math.round(data.units.svh)}px over svh; {document.documentElement.scrollHeight - Math.round(data.units.lvh)}px over lvh</dd>
           <dt>Build timestamp</dt><dd>{__BUILD_TIMESTAMP__}</dd>
           <dt>User agent</dt><dd>{data.agent}</dd>
         </dl>
@@ -195,6 +229,7 @@ export default function Diagnostics() {
         <OverflowList title="Beyond page bottom" items={data.below} />
         <OverflowList title="Outside parent bounds" items={data.parentOverflow} />
         <OverflowList title="Overflowing scroll extents" items={data.scrollOverflow} />
+        <OverflowList title="Shared containers" items={data.containers} />
       </div>}
     </aside>,
     document.body,
