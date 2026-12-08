@@ -1320,6 +1320,7 @@ html:has(.story-page)::-webkit-scrollbar { display: none; }
     display: flex;
     flex-direction: column;
     justify-content: center;
+    align-items: stretch;
     flex: 1 0 auto;
     min-height: 0;
   }
