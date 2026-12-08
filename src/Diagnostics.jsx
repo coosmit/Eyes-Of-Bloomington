@@ -120,6 +120,8 @@ function measure() {
     parentOverflow,
     scrollOverflow,
     containers: containers(),
+    scrollers: scrollers(),
+    bottomGap: bottomGap(),
     units: probeUnits(),
     elements,
   };
@@ -152,6 +154,35 @@ function containers() {
       detail: `height ${style.height}; scrollH ${element.scrollHeight}; clientH ${element.clientHeight}; rect ${px(rect.top + window.scrollY)}→${px(rect.bottom + window.scrollY)} (h ${px(rect.height)}); padding ${sides('padding')}; margin ${sides('margin')}; min-height ${style.minHeight}; overflow ${style.overflowX}/${style.overflowY}; ::before ${getComputedStyle(element, '::before').content}; ::after ${getComputedStyle(element, '::after').content}`,
     };
   }));
+}
+
+function scrollers() {
+  return Array.from(document.querySelectorAll('*')).flatMap((element) => {
+    const style = getComputedStyle(element);
+    const root = element === document.documentElement || element === document.body;
+    const max = element.scrollHeight - element.clientHeight;
+    if (!root && (!/(auto|scroll)/.test(style.overflowY) || max <= 0)) return [];
+    if (root && max <= 0 && element.scrollTop === 0) return [];
+    return [{ label: describe(element), detail: `overflow-y ${style.overflowY}; scrollTop ${Math.round(element.scrollTop)}; max scroll ${Math.max(0, max)}px; overscroll-behavior ${style.overscrollBehaviorY}` }];
+  });
+}
+
+function bottomGap() {
+  const visual = window.visualViewport;
+  const bottom = visual ? visual.offsetTop + visual.height : window.innerHeight;
+  const gap = (selector) => {
+    const element = document.querySelector(selector);
+    if (!element) return { label: selector, detail: 'not found' };
+    const rect = element.getBoundingClientRect();
+    return { label: selector, detail: `bottom ${rect.bottom.toFixed(1)} (viewport coords); gap to visual viewport bottom ${(bottom - rect.bottom).toFixed(1)}px` };
+  };
+  const colors = ['html', 'body', '#root', '.home', '.atlas-activities', '.atlas-activity-card'].map((selector) => {
+    const element = document.querySelector(selector);
+    return { label: selector, detail: element ? `background ${getComputedStyle(element).backgroundColor}` : 'not found' };
+  });
+  return [gap('.atlas-activities'), gap('.atlas-activity-card'), gap('.home'), gap('body'), gap('html'), {
+    label: 'window scroll', detail: `scrollY ${Math.round(window.scrollY)}; max ${document.documentElement.scrollHeight - window.innerHeight}px; visual offsetTop ${visual ? visual.offsetTop.toFixed(1) : 'n/a'}`,
+  }, ...colors];
 }
 
 function OverflowList({ title, items }) {
@@ -229,6 +260,8 @@ export default function Diagnostics() {
         <OverflowList title="Beyond page bottom" items={data.below} />
         <OverflowList title="Outside parent bounds" items={data.parentOverflow} />
         <OverflowList title="Overflowing scroll extents" items={data.scrollOverflow} />
+        <OverflowList title="Vertically scrollable containers" items={data.scrollers} />
+        <OverflowList title="Bottom gap and backgrounds" items={data.bottomGap} />
         <OverflowList title="Shared containers" items={data.containers} />
       </div>}
     </aside>,
