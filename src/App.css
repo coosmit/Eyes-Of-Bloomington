@@ -1317,8 +1317,10 @@ html:has(.story-page)::-webkit-scrollbar { display: none; }
   .atlas-home .atlas-site-header,
   .atlas-home .atlas-activities { flex: 0 0 auto; }
   .atlas-home .atlas-hero {
-    display: block;
-    flex: 0 0 auto;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    flex: 1 0 auto;
     min-height: 0;
   }
   .atlas-home .atlas-hero-copy { padding: clamp(32px, 5vh, 42px) 0; }
