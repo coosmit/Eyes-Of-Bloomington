@@ -1,0 +1,26 @@
+.layout-diagnostics {
+  position: fixed;
+  z-index: 2147483647;
+  top: max(8px, env(safe-area-inset-top));
+  right: max(8px, env(safe-area-inset-right));
+  width: min(390px, calc(100vw - 16px));
+  max-height: min(80vh, 700px);
+  overflow: auto;
+  padding: 10px;
+  border: 2px solid #d22;
+  background: #fff;
+  color: #111;
+  font: 12px/1.4 Arial, sans-serif;
+  box-shadow: 0 2px 12px #0006;
+}
+.layout-diagnostics-header { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.layout-diagnostics button { padding: 5px 8px; border: 1px solid #555; background: #eee; color: #111; font: inherit; cursor: pointer; }
+.layout-diagnostics label { display: block; margin: 10px 0; }
+.layout-diagnostics input { margin-right: 6px; }
+.layout-diagnostics dl { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 4px 10px; }
+.layout-diagnostics dt { font-weight: bold; }
+.layout-diagnostics dd { margin: 0; overflow-wrap: anywhere; }
+.layout-diagnostics h3 { margin: 12px 0 4px; font-size: 12px; }
+.layout-diagnostics ul { margin: 0; padding-left: 18px; overflow-wrap: anywhere; }
+.layout-diagnostics code { font-size: 11px; }
+[data-layout-diagnostic-overflow] { outline: 2px solid red !important; outline-offset: -2px !important; }
