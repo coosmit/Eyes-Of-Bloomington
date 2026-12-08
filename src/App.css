@@ -1220,3 +1220,64 @@ html:has(.story-page)::-webkit-scrollbar { display: none; }
     opacity: 0;
   }
 }
+
+@media (orientation: portrait) and (min-width: 721px) and (max-width: 1100px) {
+  .home.atlas-home { --home-gutter: 24px; }
+  .atlas-header {
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-rows: auto auto;
+    row-gap: 12px;
+    height: auto;
+    padding-block: 16px;
+  }
+  .atlas-header .brand { grid-column: 1; grid-row: 1; }
+  .atlas-header .atlas-location { grid-column: 2; grid-row: 1; justify-self: end; }
+  .atlas-header .atlas-nav {
+    grid-column: 1 / -1;
+    grid-row: 2;
+    justify-self: stretch;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 12px 16px;
+  }
+  .atlas-nav a { font-size: 8px; }
+  .atlas-hero { min-height: 28svh; }
+  .atlas-hero-copy { padding-block: 28px; }
+  .atlas-hero-copy h1 { font-size: clamp(46px, 7vw, 68px); }
+  .atlas-activity-card { height: clamp(170px, 19svh, 220px); }
+
+  .personal-content { width: 92%; }
+  .personal-intro { flex-direction: column; gap: 28px; margin-bottom: 48px; }
+  .personal-profile { width: min(100%, 520px); }
+  .personal-contributions { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .personal-atlas-map { height: 48svh; }
+
+  .archive-layout { grid-template-columns: 1fr; }
+  .archive-list { padding-right: 0; }
+  .map-panel { margin: 24px 0 0; min-height: 380px; }
+
+  .journey { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(320px, 44svh) 58px minmax(180px, 1fr); }
+  .journey-video-area { grid-column: 1; grid-row: 1; }
+  .journey-story-map { grid-column: 1; grid-row: 2; }
+  .journey-bottom { grid-column: 1; grid-row: 3; }
+  .journey-photo-list { grid-column: 1; grid-row: 4; }
+
+  .archive-workspace--archive .archive-map { height: 56svh; min-height: 420px; }
+  .individual-journeys { width: calc(100% - 48px); }
+  .individual-journeys .journey-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 18px; }
+  .archive-workspace--explorer { grid-template-columns: minmax(0, 1fr); grid-template-areas: "map"; }
+  .archive-workspace--explorer .explorer-sidebar {
+    grid-area: map;
+    z-index: 5;
+    width: min(320px, 82vw);
+    max-height: 72svh;
+    box-shadow: 4px 0 18px rgba(57,50,48,.15);
+  }
+  .archive-workspace--detail {
+    height: auto;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: minmax(420px, 48svh) auto;
+    grid-template-areas: "map" "story";
+  }
+  .archive-workspace--detail .archive-map { height: 100%; }
+}

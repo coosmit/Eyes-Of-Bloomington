@@ -76,7 +76,7 @@
 .share-confirm { display: flex; gap: 10px; align-items: baseline; margin-top: 25px; line-height: 1.5; }
 .imported-contribution { border: 1px solid #bdbdb3; min-height: 180px; }
 .local-community-card { min-height: 160px; }
-@media (max-width: 800px) {
+@media (max-width: 900px) {
   .import-content { padding: 30px 5% 70px; }
   .import-steps { margin-bottom: 45px; }
   .import-steps li { font-size: 10px; }

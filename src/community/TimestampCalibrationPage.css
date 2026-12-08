@@ -22,3 +22,7 @@
   .calibration { padding: 16px; }
   .calibration-workspace { grid-template-columns: 1fr; }
 }
+@media (orientation: portrait) and (min-width: 721px) and (max-width: 1100px) {
+  .calibration-workspace { grid-template-columns: 1fr; }
+  .calibration-map { height: min(52svh, 560px); }
+}

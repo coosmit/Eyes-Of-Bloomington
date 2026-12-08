@@ -149,3 +149,10 @@
   .trace-directory-heading > span { font-size: 7px; }
   .trace-methods > div { grid-template-columns: 1fr; gap: 7px; }
 }
+@media (orientation: portrait) and (min-width: 721px) and (max-width: 1100px) {
+  .trace-intro, .trace-section { width: 92%; }
+  .trace-intro { grid-template-columns: 1fr auto; gap: 24px; padding-block: 48px 36px; }
+  .trace-map-layout { grid-template-columns: minmax(0, 1fr); }
+  .trace-map-stage { min-height: 42svh; }
+  .trace-marker-panel { border-top: 1px solid #aaa99e; border-left: 0; }
+}
