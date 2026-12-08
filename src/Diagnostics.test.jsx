@@ -48,13 +48,41 @@ test('reports out-of-bounds elements and toggles their outlines without flagging
   vi.spyOn(fixedChild, 'getBoundingClientRect').mockReturnValue({ left: 0, right: 20, top: 620, bottom: 640, width: 20, height: 20 });
 
   const { unmount } = render(<DebugOverlay />);
-  expect(await screen.findAllByText('div.overflow', { selector: 'code' })).toHaveLength(2);
+  expect(await screen.findAllByText('div.overflow', { selector: 'code' })).toHaveLength(3);
   expect(screen.getByText('Beyond page bottom (1)')).toBeTruthy();
   expect(screen.getByText('Horizontal overflow (1)')).toBeTruthy();
+  expect(screen.getByText('Outside parent bounds (1)')).toBeTruthy();
   expect(screen.getByText('Build timestamp')).toBeTruthy();
   fireEvent.click(screen.getByLabelText('Outline flagged elements in red'));
   expect(overflowing.hasAttribute('data-layout-diagnostic-overflow')).toBe(true);
   expect(fixed.hasAttribute('data-layout-diagnostic-overflow')).toBe(false);
   unmount();
   expect(overflowing.hasAttribute('data-layout-diagnostic-overflow')).toBe(false);
+});
+
+test('reports parent overflow within the page and excess scroll extent', async () => {
+  window.history.replaceState(null, '', '/?debug=1');
+  const root = document.createElement('div');
+  root.id = 'root';
+  root.innerHTML = '<main><section class="container"><div class="child"></div></section></main>';
+  document.body.appendChild(root);
+  const page = root.querySelector('main');
+  const container = root.querySelector('.container');
+  const child = root.querySelector('.child');
+  vi.spyOn(page, 'getBoundingClientRect').mockReturnValue({ left: 0, right: 800, top: 0, bottom: 700, width: 800, height: 700 });
+  vi.spyOn(container, 'getBoundingClientRect').mockReturnValue({ left: 0, right: 800, top: 100, bottom: 300, width: 800, height: 200 });
+  vi.spyOn(child, 'getBoundingClientRect').mockReturnValue({ left: 0, right: 800, top: 250, bottom: 330, width: 800, height: 80 });
+  Object.defineProperties(container, {
+    clientHeight: { value: 200 },
+    scrollHeight: { value: 230 },
+  });
+  render(<DebugOverlay />);
+  expect(await screen.findByText('Outside parent bounds (1)')).toBeTruthy();
+  expect(screen.getByText(/bottom 30.0px outside section.container/)).toBeTruthy();
+  expect(screen.getByText('Overflowing scroll extents (1)')).toBeTruthy();
+  expect(screen.getByText(/30px vertically/)).toBeTruthy();
+  expect(screen.getByText('Beyond page bottom (0)')).toBeTruthy();
+  fireEvent.click(screen.getByLabelText('Outline flagged elements in red'));
+  expect(child.hasAttribute('data-layout-diagnostic-overflow')).toBe(true);
+  expect(container.hasAttribute('data-layout-diagnostic-overflow')).toBe(true);
 });

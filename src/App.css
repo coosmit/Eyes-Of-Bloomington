@@ -1312,3 +1312,15 @@ html:has(.story-page)::-webkit-scrollbar { display: none; }
   .atlas-home .atlas-activity-card { height: clamp(180px, 26svh, 300px); }
   .atlas-home .atlas-card-shape svg { width: min(72%, 140px); }
 }
+
+@media (orientation: landscape) and (min-width: 721px) and (max-width: 1400px) and (max-height: 850px) {
+  .atlas-home .atlas-site-header,
+  .atlas-home .atlas-activities { flex: 0 0 auto; }
+  .atlas-home .atlas-hero {
+    display: block;
+    flex: 0 0 auto;
+    min-height: 0;
+  }
+  .atlas-home .atlas-hero-copy { padding: clamp(32px, 5vh, 42px) 0; }
+  .atlas-home .atlas-hero::after { height: 100%; }
+}

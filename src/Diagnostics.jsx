@@ -45,6 +45,8 @@ function measure() {
   const layoutWidth = document.documentElement.clientWidth;
   const horizontal = [];
   const below = [];
+  const parentOverflow = [];
+  const scrollOverflow = [];
   const elements = new Set();
 
   root?.querySelectorAll('*').forEach((element) => {
@@ -64,6 +66,43 @@ function measure() {
       below.push({ element, label: describe(element), detail: `${bottom.toFixed(1)}px below page bottom`, clipped: clippingAncestor(element) });
       elements.add(element);
     }
+
+    const parent = element.parentElement;
+    if (parent && parent !== root && !isFixed(element)) {
+      const parentStyle = window.getComputedStyle(parent);
+      if (parentStyle.display !== 'contents') {
+        const bounds = parent.getBoundingClientRect();
+        if (bounds.width && bounds.height) {
+          const offsets = [
+            ['left', bounds.left - rect.left],
+            ['right', rect.right - bounds.right],
+            ['top', bounds.top - rect.top],
+            ['bottom', rect.bottom - bounds.bottom],
+          ].filter(([, value]) => value > tolerance);
+          if (offsets.length) {
+            parentOverflow.push({
+              element,
+              label: describe(element),
+              detail: `${offsets.map(([side, value]) => `${side} ${value.toFixed(1)}px`).join(', ')} outside ${describe(parent)}`,
+              clipped: clippingAncestor(element),
+            });
+            elements.add(element);
+          }
+        }
+      }
+    }
+
+    const extraWidth = element.scrollWidth - element.clientWidth;
+    const extraHeight = element.scrollHeight - element.clientHeight;
+    if (extraWidth > tolerance || extraHeight > tolerance) {
+      scrollOverflow.push({
+        element,
+        label: describe(element),
+        detail: `scrollable extent exceeds client size by ${Math.max(0, extraWidth)}px horizontally, ${Math.max(0, extraHeight)}px vertically (may include pseudo-elements)`,
+        clipped: /(hidden|clip|scroll|auto)/.test(`${style.overflowX} ${style.overflowY}`) ? describe(element) : '',
+      });
+      elements.add(element);
+    }
   });
 
   const visual = window.visualViewport;
@@ -78,6 +117,8 @@ function measure() {
     agent: navigator.userAgent,
     horizontal,
     below,
+    parentOverflow,
+    scrollOverflow,
     elements,
   };
 }
@@ -149,9 +190,11 @@ export default function Diagnostics() {
           <dt>Build timestamp</dt><dd>{__BUILD_TIMESTAMP__}</dd>
           <dt>User agent</dt><dd>{data.agent}</dd>
         </dl>
-        <p>Horizontal bounds use the layout viewport. Page bottom is the main container’s bottom, not the current screen bottom. Fixed elements are excluded from bottom checks; clipped or animated elements may be intentional.</p>
+        <p>Horizontal bounds use the layout viewport. Page bottom is the main container’s bottom, not the current screen bottom. Parent checks compare border boxes; scroll extents can include pseudo-elements. Fixed, clipped, animated, and scrollable content may be intentional.</p>
         <OverflowList title="Horizontal overflow" items={data.horizontal} />
         <OverflowList title="Beyond page bottom" items={data.below} />
+        <OverflowList title="Outside parent bounds" items={data.parentOverflow} />
+        <OverflowList title="Overflowing scroll extents" items={data.scrollOverflow} />
       </div>}
     </aside>,
     document.body,
