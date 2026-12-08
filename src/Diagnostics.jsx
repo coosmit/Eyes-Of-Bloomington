@@ -180,7 +180,17 @@ function bottomGap() {
     const element = document.querySelector(selector);
     return { label: selector, detail: element ? `background ${getComputedStyle(element).backgroundColor}` : 'not found' };
   });
-  return [gap('.atlas-activities'), gap('.atlas-activity-card'), gap('.home'), gap('body'), gap('html'), {
+  const cards = Array.from(document.querySelectorAll('.atlas-activity-card'));
+  const last = cards[cards.length - 1];
+  const docBottom = document.documentElement.scrollHeight;
+  const lastCard = last ? (() => {
+    const rect = last.getBoundingClientRect();
+    const pageBottom = rect.bottom + window.scrollY;
+    const section = last.closest('.atlas-activities');
+    const sectionStyle = section ? getComputedStyle(section) : null;
+    return { label: `last card (${describe(last)})`, detail: `page bottom ${pageBottom.toFixed(1)}; distance to document bottom ${(docBottom - pageBottom).toFixed(1)}px; .atlas-activities padding-bottom ${sectionStyle ? sectionStyle.paddingBottom : 'n/a'}; gap to visual viewport bottom ${(bottom - rect.bottom).toFixed(1)}px; card count ${cards.length}` };
+  })() : { label: 'last card', detail: 'not found' };
+  return [lastCard, gap('.atlas-activities'), gap('.atlas-activity-card'), gap('.home'), gap('body'), gap('html'), {
     label: 'window scroll', detail: `scrollY ${Math.round(window.scrollY)}; max ${document.documentElement.scrollHeight - window.innerHeight}px; visual offsetTop ${visual ? visual.offsetTop.toFixed(1) : 'n/a'}`,
   }, ...colors];
 }
